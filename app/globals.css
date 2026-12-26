@@ -1373,3 +1373,14 @@ footer .tagline{color:var(--lime);font-weight:800;margin:auto}
 .result{border-radius:28px!important}
 .result .btn.play{font-size:20px;padding:16px 34px;box-shadow:0 14px 34px #a3e63555}
 .stage,.stage canvas{touch-action:none!important;overscroll-behavior:none}
+@media(max-width:760px){
+  .pad .round:not(.smoke):not(.gas):not(.brake){display:none!important}
+}
+@media(max-width:760px){
+  .pad{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}
+  .pad .hint{display:none!important}
+}
+@keyframes heroin{0%{opacity:0;transform:scale(1.06) translateX(40px)}100%{opacity:1;transform:scale(1) translateX(0)}}
+.keyart{animation:heroin .7s cubic-bezier(.2,.8,.3,1)}
+@keyframes textin{0%{opacity:0;transform:translateY(18px)}100%{opacity:1;transform:translateY(0)}}
+.herotext{animation:textin .55s ease both}

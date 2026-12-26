@@ -132,12 +132,25 @@ export function Watch({ game, onStart }: { game: Game; onStart?: () => void }) {
 }
 function Featured() {
   const [idx, set] = useState(0),
+    [paused, setPaused] = useState(false),
     game = games[idx];
+  useEffect(() => {
+    if (paused) return;
+    const t = setInterval(
+      () => set((i) => (i + 1) % games.length),
+      1500,
+    );
+    return () => clearInterval(t);
+  }, [paused, idx]);
   return (
     <section
       className={"hero slide" + idx}
       aria-label="Featured games"
       aria-roledescription="carousel"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onTouchStart={() => setPaused(true)}
+      onTouchEnd={() => setPaused(false)}
     >
       <GameArt key={idx} className="keyart" game={game} featured />
       <div className="burst" />

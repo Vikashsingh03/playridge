@@ -624,7 +624,7 @@ export function Stage({
         hide();
       })
       .catch((error) => {
-        console.error("KhelPop renderer setup failed", error);
+        console.error("Playridge renderer setup failed", error);
         lose();
       });
     return () => {
@@ -1008,7 +1008,7 @@ function Share({ game, points }: { game: Game; points: number }) {
   const [msg, note] = useState("");
   const link = location.origin + url(game) + "?beat=" + points;
   const text =
-    "I scored " + points + " in " + game.name + " on KhelPop. Can you beat me?";
+    "I scored " + points + " in " + game.name + " on Playridge. Can you beat me?";
   async function card() {
     try {
       const img = new Image();
@@ -1029,10 +1029,10 @@ function Share({ game, points }: { game: Game; points: number }) {
       ctx.font = '120px "Lilita One"';
       ctx.fillText(points + " points", 540, 815);
       ctx.font = 'bold 42px "Outfit Variable"';
-      ctx.fillText("Beat my score at khelpop.xyz", 540, 907);
+      ctx.fillText("Beat my score on Playridge", 540, 907);
       const a = document.createElement("a");
       a.href = canvas.toDataURL();
-      a.download = "KhelPop-" + points + ".png";
+      a.download = "Playridge-" + points + ".png";
       a.click();
     } catch {
       note("Couldn’t download. Try sharing the link.");

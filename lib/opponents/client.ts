@@ -3,7 +3,7 @@ export function opponentWorker(): (Engine & { close: () => void }) | undefined {
   try {
     const worker = new Worker(new URL("./brain.worker.ts", import.meta.url), {
       type: "module",
-      name: "KhelPopRivals",
+      name: "PlayridgeRivals",
     });
     let ready = false,
       busy = false,

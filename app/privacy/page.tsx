@@ -7,7 +7,7 @@ export default function Privacy() {
     <article className="policy panel">
       <h1>Privacy policy</h1>
       <p>
-        KhelPop stores guest scores, coins, unlocks, achievements, favourites
+        Playridge stores guest scores, coins, unlocks, achievements, favourites
         and recent games in this browser. Removing site data clears these local
         records.
       </p>
@@ -36,14 +36,14 @@ export default function Privacy() {
       <p>
         Challenge links include the game and score. WhatsApp opens only when you
         choose to share there. Hosting services may process network details like
-        IP addresses to deliver and protect the site. KhelPop sets no
+        IP addresses to deliver and protect the site. Playridge sets no
         advertising cookies.
       </p>
       <h2>Your choices</h2>
       <p>
         Sign out to return to guest mode. Cloud data is kept until deletion. For
         access or deletion, contact{" "}
-        <a href="mailto:privacy@khelpop.xyz">privacy@khelpop.xyz</a> from your
+        <a href="mailto:privacy@playridge.example">privacy@playridge.example</a> from your
         account email.
       </p>
     </article>

@@ -246,7 +246,7 @@ export function Logo() {
   return (
     <Link href="/" aria-label="Playridge home" className="brand">
       <img src="/icon.svg" alt="" />
-      Play<span>ridge</span>
+      Play<span>Ridge</span>
     </Link>
   );
 }
@@ -449,6 +449,30 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
 function Account() {
   const { profile: p, user, problem, setProblem } = useArcade();
   const [busy, setBusy] = useState(false);
+  const [name, setName] = useState(
+    () => localStorage.getItem("playridge:name") || "",
+  );
+  const [photo, setPhoto] = useState(
+    () => localStorage.getItem("playridge:photo") || "",
+  );
+  const [saved, setSaved] = useState(false);
+  const [editing, setEditing] = useState(false);
+  function saveProfile() {
+    localStorage.setItem("playridge:name", name);
+    if (photo) localStorage.setItem("playridge:photo", photo);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  }
+  function savePhoto(file: File | undefined) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result);
+      setPhoto(url);
+
+    };
+    reader.readAsDataURL(file);
+  }
   async function auth() {
     setBusy(true);
     setProblem("");
@@ -466,7 +490,62 @@ function Account() {
   }
   return (
     <>
-      <h3>{user?.displayName || "Guest player"}</h3>
+      <div className="profile-head">
+        <label className="profile-photo" title="Change photo">
+          <img
+            src={photo || "/art/avatar.webp?v=4"}
+            alt=""
+            className="profile-avatar"
+          />
+          <span className="photo-edit">✎</span>
+          {photo && (
+            <button
+              type="button"
+              className="photo-delete"
+              aria-label="Remove photo"
+              onClick={(e) => {
+                e.preventDefault();
+                setPhoto("");
+                localStorage.removeItem("playridge:photo");
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+                <path d="M4 7h16M9 7V5h6v2m-8 0 1 13h8l1-13" />
+              </svg>
+            </button>
+          )}
+          <input
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => savePhoto(e.target.files?.[0])}
+          />
+        </label>
+        <div>
+          <div className="name-row">
+          <input
+            readOnly={!editing}
+            className="profile-name"
+            value={name}
+            placeholder={user?.displayName || "Guest player"}
+            maxLength={24}
+            aria-label="Your name"
+            onChange={(e) => setName(e.target.value)}
+          />
+          <button
+            className="name-tick"
+            aria-label={editing ? "Save name" : "Edit name"}
+            onClick={() => {
+              if (editing) saveProfile();
+              setEditing(!editing);
+            }}
+          >
+            {editing ? "✔" : "✎"}
+          </button>
+          </div>
+          
+        </div>
+      </div>
       <div className="stats">
         <span>
           <Coins fill="gold" />
@@ -482,7 +561,17 @@ function Account() {
       <h3>Personal bests</h3>
       {games.map((g) => (
         <div className="row" key={g.id}>
-          {g.name}
+          <span>
+            {
+              {
+                "chappal-se-bach": "🎯",
+                "hostel-heist": "🥷",
+                "auto-rickshaw-madness": "🛺",
+                "bhoot-se-bhaag": "👻",
+              }[g.id] || "🎮"
+            }{" "}
+            {g.name}
+          </span>
           <b>{p.best[g.id] ?? "—"}</b>
         </div>
       ))}

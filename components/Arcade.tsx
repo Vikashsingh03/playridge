@@ -244,9 +244,9 @@ const Context = createContext<ReturnType<typeof useStore> | null>(null);
 export const useArcade = () => useContext(Context)!;
 export function Logo() {
   return (
-    <Link href="/" aria-label="KhelPop home" className="brand">
+    <Link href="/" aria-label="Playridge home" className="brand">
       <img src="/icon.svg" alt="" />
-      Khel<span>Pop</span>
+      Play<span>ridge</span>
     </Link>
   );
 }
@@ -293,6 +293,14 @@ export function Arcade({ children }: { children: ReactNode }) {
             <kbd>/</kbd>
           </button>
           <button
+            className="coinpill"
+            onClick={() => show("account")}
+            aria-label="Your coins"
+          >
+            <Coins fill="#ffcf03" color="#ffcf03" />
+            {s.profile.coins.toLocaleString("en-IN")}
+          </button>
+          <button
             className="navrank"
             aria-label="Leaderboard"
             onClick={() => ranks(game)}
@@ -306,7 +314,7 @@ export function Arcade({ children }: { children: ReactNode }) {
             onClick={() => show("account")}
           >
             <span className="avatar">
-              {user ? user.displayName?.[0] || "P" : <UserRound fill="white" />}
+              {user ? user.displayName?.[0] || "P" : <img src="/art/avatar.webp?v=4" alt="" className="avatarimg" />}
             </span>
             <ChevronDown size={18} />
           </button>
@@ -323,7 +331,8 @@ export function Arcade({ children }: { children: ReactNode }) {
       <footer className="wrap">
         <Logo />
         <Link href="/privacy">Privacy policy</Link>
-        <span>© KhelPop</span>
+        <span className="tagline">Play at the Top</span>
+        <span>© Playridge</span>
       </footer>
       <nav className="bottom" aria-label="Mobile">
         <Link href="/" aria-current={path === "/" ? "page" : undefined}>

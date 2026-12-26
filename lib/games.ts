@@ -1,18 +1,18 @@
 export const games = [
   {
     id: "chappal-se-bach",
-    name: "Chappal Se Bach",
+    name: "Slipper Dodge",
     category: "Arcade",
     art: "chappal",
-    rival: "Mummy Ji",
+    rival: "The Auntie",
     challenge:
       "Dodge the same way twice and she might catch on. Watch her wrist for fake throws.",
-    tagline: "Jump, slide and dodge flying chappals!",
+    tagline: "Jump, slide and dodge the flying slippers!",
     objective:
       "Run endless laps through four neighbourhoods. Jump gaps, slide under awnings and follow the green gates. Three hits and you’re out!",
     controls:
       "Drag or use ← → to steer. Swipe up or press Space to jump. Swipe down or press ↓ to slide.",
-    achievement: "Chappal Champ",
+    achievement: "Slipper Champ",
   },
   {
     id: "hostel-heist",
@@ -31,7 +31,7 @@ export const games = [
   },
   {
     id: "auto-rickshaw-madness",
-    name: "Auto Rickshaw Madness",
+    name: "Rickshaw Rush",
     category: "Racing",
     art: "auto",
     rival: "Rani & Sultan",
@@ -42,17 +42,17 @@ export const games = [
       "Drive through endless rush hour until your third crash. Watch for lane changes, cows and oncoming cars. Score extra for close overtakes and collect coins to unlock auto colours.",
     controls:
       "Tap, swipe or use ← → to change lanes. Hold Gas (↑) or Brake (↓) to set your speed. Switch views with the camera button or C.",
-    achievement: "Gully Racer",
+    achievement: "Street Racer",
   },
   {
     id: "bhoot-se-bhaag",
-    name: "Bhoot Se Bhaag",
+    name: "Ghost Escape",
     category: "Platformer",
     art: "bhoot",
-    rival: "Haveli ka bhoot",
+    rival: "The Haunted Mansion Ghost",
     challenge:
       "The ghost floats across gaps. It starts chasing when you move and catches up if you stop.",
-    tagline: "Bhoot peeche hai! Reach the glowing gate.",
+    tagline: "The ghost is behind you! Reach the glowing gate.",
     objective:
       "Outrun the ghost and jump over shifting floors to reach the green gate. Get caught or fall and you retry the room. Every seven gates, the chase changes direction.",
     controls:
@@ -66,7 +66,7 @@ export const site = "https://khelpop.xyz";
 export const findGame = (value: unknown) => games.find((g) => g.id === value);
 export const url = (game: Game) => "/games/" + game.id;
 export const artwork = (game: Game, featured = false) =>
-  "/art/" + (featured && game === games[0] ? "feature" : game.art) + ".webp";
+  "/art/" + (featured && game === games[0] ? "feature" : game.art) + ".webp?v=4";
 export function daily(now = Date.now()) {
   const day = Math.floor((now + 19800000) / 86400000);
   return {
@@ -78,7 +78,7 @@ export function daily(now = Date.now()) {
 }
 export const skins = [
   ["Classic", 0, "#119867"],
-  ["Jamun", 30, "#9d58ff"],
-  ["Mirchi", 80, "#ff4045"],
+  ["Grape", 30, "#9d58ff"],
+  ["Chilli", 80, "#ff4045"],
   ["Bubblegum", 150, "#ff66be"],
 ] as const;

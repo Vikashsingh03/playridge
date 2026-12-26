@@ -12,7 +12,7 @@ export function GameArt({
   className?: string;
 }) {
   const source = artwork(game, featured);
-  const name = source.slice(5);
+  const name = source.slice(5).split("?")[0];
   const max =
     game.art === "bhoot" ? 1280 : name === "chappal.webp" ? 900 : 1440;
   return (
@@ -34,9 +34,9 @@ export function GameArt({
       srcSet={
         "/art/sizes/384-" +
         name +
-        " 384w, /art/sizes/768-" +
+        "?v=4 384w, /art/sizes/768-" +
         name +
-        " 768w, " +
+        "?v=4 768w, " +
         source +
         " " +
         max +

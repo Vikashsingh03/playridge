@@ -151,8 +151,8 @@ function Featured() {
           Featured Game
         </div>
         <h1>
-          {["Chappal", "Hostel", "Auto Rickshaw", "Bhoot"][idx]}{" "}
-          <span>{["Se Bach", "Heist", "Madness", "Ka Lafda"][idx]}</span>
+          {["Slipper", "Hostel", "Rickshaw", "Ghost"][idx]}{" "}
+          <span>{["Dodge", "Heist", "Rush", "Escape"][idx]}</span>
         </h1>
         <p>{game.tagline}</p>
         <div className="actions">
@@ -232,7 +232,7 @@ export function Cards({ list }: { list: readonly Game[] }) {
                   autoPlay
                   loop
                   playsInline
-                  poster={"/art/sizes/384-" + game.art + ".webp"}
+                  poster={"/art/sizes/384-" + game.art + ".webp?v=4"}
                   src={"/plays/" + game.art + ".mp4"}
                 />
               )}
@@ -261,7 +261,7 @@ export function Cards({ list }: { list: readonly Game[] }) {
   );
 }
 export default function Home() {
-  const { favorites, recent, show } = useArcade();
+  const { favorites, recent, show, profile, ranks } = useArcade();
   const [filter, change] = useState("All Games");
   const router = useRouter();
   const all = filter === filters[0][0];
@@ -345,6 +345,24 @@ export default function Home() {
       <div className="mt-9">
         <Daily />
       </div>
+      <section className="topstrip" aria-label="Your top scores">
+        <h3>🏆 Top Scores</h3>
+        {[...games]
+          .sort((a, b) => (profile.best[b.id] ?? 0) - (profile.best[a.id] ?? 0))
+          .slice(0, 3)
+          .map((g, i) => (
+            <div className="toprow" key={g.id}>
+              <span className={"medal m" + (i + 1)}>{i + 1}</span>
+              <div>
+                <b>{g.name}</b>
+                <span>{(profile.best[g.id] ?? 0).toLocaleString("en-IN")} pts</span>
+              </div>
+            </div>
+          ))}
+        <button className="shuffle" onClick={() => ranks(games[0])}>
+          View Leaderboard →
+        </button>
+      </section>
       <div id="after-library" hidden aria-hidden="true" />
     </>
   );

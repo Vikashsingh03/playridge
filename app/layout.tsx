@@ -7,15 +7,15 @@ import { Arcade } from "@/components/Arcade";
 export const metadata: Metadata = {
   metadataBase: new URL(site),
   title: {
-    default: "KhelPop – Free Indian Browser Games",
-    template: "%s | KhelPop",
+    default: "Playridge – Free 3D Browser Games",
+    template: "%s | Playridge",
   },
   description:
-    "Play original Indian arcade games on mobile or desktop. Dodge chappals, outsmart wardens, race autos and outrun a ghost in a haunted haveli.",
+    "Play original 3D arcade games on mobile or desktop. Dodge flying slippers, outsmart hostel wardens, race a rickshaw through rush hour and outrun a ghost.",
   alternates: { canonical: "/" },
   openGraph: {
-    siteName: "KhelPop",
-    title: "KhelPop – Play free Indian games",
+    siteName: "Playridge",
+    title: "Playridge – Play at the Top",
     type: "website",
     images: ["/art/feature.jpg"],
   },

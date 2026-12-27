@@ -6,7 +6,7 @@ import {
   Play, Users, Volume2, VolumeX, Home, Pause, Trophy, Crosshair, Rocket,
   Bomb, Shield, Zap, Heart, Copy, RotateCcw, Crown, Timer, Wind,
   ArrowBigUp, Megaphone, Magnet, LogOut, Swords, Gauge,
-  Coins, Gem, Settings, ShoppingBag, Wrench, ChevronLeft, ChevronRight, Lock, Star, X, Check,
+  Coins, Gem, Settings, ShoppingBag, Wrench, ChevronLeft, ChevronRight, Lock, Star, X, Check, RotateCw,
 } from "lucide-react";
 import { silence } from "@/lib/sound";
 
@@ -44,9 +44,9 @@ const PICK_COLOR: Record<PickupKind, string> = {
   boost: "#A3E635", magnet: "#C084FC", repair: "#34D399", surprise: "#FFD700",
 };
 const PICK_LABEL: Record<PickupKind, string> = {
-  rocket: "Masala Rocket", mine: "Mirchi Mine", mg: "Dhamaka MG", dhol: "Dhol Shockwave",
+  rocket: "Masala Rocket", mine: "Mirchi Lob-Bomb", mg: "Barf Blaster", dhol: "Kanta Chakra",
   shield: "Nimbu Shield", boost: "Turbo Chai", magnet: "Chumbak Magnet",
-  repair: "Mistri Repair", surprise: "Surprise Crate",
+  repair: "Mistri Repair", surprise: "Rahasya Box",
 };
 const WEAPON_CODE: Record<Weapon, number> = { none: 0, rocket: 1, mine: 2, mg: 3, dhol: 4 };
 const CODE_WEAPON: Weapon[] = ["none", "rocket", "mine", "mg", "dhol"];
@@ -390,7 +390,7 @@ function botThink(sim: Sim, k: Kart, dt: number) {
       else { tx = k.x + Math.cos(ang + (Math.PI / 2) * k.strafe) * 220; tz = k.z + Math.sin(ang + (Math.PI / 2) * k.strafe) * 220; }
       wantFire = d < 520 && Math.abs(angDiff(ang, k.angle)) < 1.15 && Math.random() < 1 / D.fireGap;
       if (k.weapon === "dhol" && d < 230) wantFire = true;
-      if (k.weapon === "mine" && d < 260 && Math.random() < 0.5) wantFire = true;
+      if (k.weapon === "mine" && d > 180 && d < 470 && Math.random() < 0.5) wantFire = true;
     }
   }
   let dx = tx - k.x, dz = tz - k.z;
@@ -428,7 +428,7 @@ function fireWeapon(sim: Sim, k: Kart) {
     sim.events.push({ k: "rocket", x: fx, z: fz, a: k.idx });
   } else if (k.weapon === "mine") {
     k.fireCd = 0.6; k.ammo--;
-    sim.projs.push({ x: k.x - Math.cos(k.angle) * 52, z: k.z - Math.sin(k.angle) * 52, y: 10, vx: 0, vz: 0, vy: 0, kind: "mine", owner: k.idx, life: 14, angle: k.angle, dmg: 46 });
+    sim.projs.push({ x: fx, z: fz, y: 42 + k.y, vx: Math.cos(aim) * 395, vz: Math.sin(aim) * 395, vy: 430, kind: "mine", owner: k.idx, life: 1.6, angle: aim, dmg: 52 });
     sim.events.push({ k: "mine", x: k.x, z: k.z, a: k.idx });
   } else if (k.weapon === "dhol") {
     k.fireCd = 0.85; k.ammo--;
@@ -466,7 +466,7 @@ function applyPickup(sim: Sim, k: Kart, kind: PickupKind) {
       const pool: PickupKind[] = ["rocket", "mine", "mg", "dhol", "shield", "boost", "magnet", "repair"];
       const got = pool[Math.floor(Math.random() * pool.length)];
       applyPickup(sim, k, got); k.hp = Math.min(100, k.hp + 25);
-      sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `Surprise: ${PICK_LABEL[got]}!`, color: GOLD });
+      sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `Rahasya Box: ${PICK_LABEL[got]}!`, color: GOLD });
       return;
     }
   }
@@ -648,7 +648,14 @@ function stepSim(sim: Sim, dt: number) {
       p.vx = Math.cos(p.angle) * sp; p.vz = Math.sin(p.angle) * sp;
       if (owner && Math.random() < 0.7) sim.events.push({ k: "smoke", x: p.x, z: p.z });
     }
-    if (p.kind !== "mine") { p.x += p.vx * dt; p.z += p.vz * dt; }
+    if (p.kind === "mine" && (p.vy !== 0 || p.y > 12)) {
+      p.x += p.vx * dt; p.z += p.vz * dt;
+      p.y += p.vy * dt; p.vy -= 1050 * dt;
+      if (p.y <= 12) {
+        p.y = 12; p.vx = 0; p.vz = 0; p.vy = 0; p.life = 14;
+        sim.events.push({ k: "spark", x: p.x, z: p.z });
+      }
+    } else if (p.kind !== "mine") { p.x += p.vx * dt; p.z += p.vz * dt; }
     if (Math.abs(p.x) > HALF - WALL || Math.abs(p.z) > HALF - WALL) {
       dead.add(p); if (p.kind === "rocket") explode(sim, p.x, p.z, 115, 38, p.owner); continue;
     }
@@ -661,7 +668,7 @@ function stepSim(sim: Sim, dt: number) {
       if (!k.alive) continue;
       if (p.kind === "mine") {
         if (k.idx === p.owner || p.life > 13.3 || k.y > 62) continue;
-        if (dist2(p.x, p.z, k.x, k.z) < 102 ** 2) { dead.add(p); explode(sim, p.x, p.z, 168, 46, p.owner, true); break; }
+        if (p.y <= 12 && dist2(p.x, p.z, k.x, k.z) < 108 ** 2) { dead.add(p); explode(sim, p.x, p.z, 185, 52, p.owner, true); break; }
       } else {
         if (k.idx === p.owner || Math.abs(k.y + 30 - p.y) > 68) continue;
         if (dist2(p.x, p.z, k.x, k.z) < 40 ** 2) {
@@ -682,7 +689,7 @@ function stepSim(sim: Sim, dt: number) {
         p.active = true;
         if (p.kind === "surprise") {
           p.x = (Math.random() * 2 - 1) * 700; p.z = (Math.random() * 2 - 1) * 700;
-          sim.events.push({ k: "banner", text: "SURPRISE CRATE!", color: GOLD });
+          sim.events.push({ k: "banner", text: "RAHASYA BOX!", color: GOLD });
         } else if (Math.random() < 0.35) {
           const pool: PickupKind[] = ["rocket", "mine", "mg", "dhol", "shield", "boost", "magnet", "repair"];
           p.kind = pool[Math.floor(Math.random() * pool.length)];
@@ -805,7 +812,7 @@ function stripeTexture(a: string, b: string) {
   return t;
 }
 type KartMesh = {
-  group: THREE.Group; body: THREE.Group; wheels: THREE.Mesh[]; frontPivots: THREE.Group[];
+  group: THREE.Group; body: THREE.Group; wheels: THREE.Group[]; frontPivots: THREE.Group[];
   paint: THREE.MeshStandardMaterial[]; paintKey: string; glowMat: THREE.MeshBasicMaterial;
   shield: THREE.Mesh; flames: THREE.Mesh[]; nameSprite: THREE.Sprite; nameCanvas: HTMLCanvasElement;
   nameKey: string; emoteSprite: THREE.Sprite; emoteKey: number; prevY: number; squash: number; pop: number;
@@ -819,24 +826,27 @@ class Scene3D {
   projPool: { group: THREE.Group; bullet: THREE.Mesh; rocket: THREE.Group; mine: THREE.Group }[] = [];
   hammer = new THREE.Group(); platform: THREE.Mesh; portalDiscs: THREE.Mesh[] = [];
   sun: THREE.DirectionalLight; camHeading = 0; camPos = new THREE.Vector3(0, 700, 1100);
-  fov = 62; shake = 0; time = 0;
+  fov = 58; shake = 0; time = 0; mobile = false; pixelRatio = 1;
+  private tmpA = new THREE.Vector3(); private tmpB = new THREE.Vector3(); private sunCell = "";
   pGeo: THREE.BufferGeometry; pPos: Float32Array; pCol: Float32Array; pSize: Float32Array;
   pVel: Float32Array; pLife: Float32Array; pMax: Float32Array; pGrav: Float32Array; pHead = 0;
   rings: { mesh: THREE.Mesh; t: number; maxR: number }[] = [];
   puffs: { sprite: THREE.Sprite; t: number; life: number; grow: number }[] = [];
   glowTex: THREE.Texture; emoteTex = new Map<string, THREE.Texture>();
   constructor(container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 820;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.35 : 1.75));
+    this.mobile = mobile;
+    this.renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: "high-performance" });
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.15 : 1.75);
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
-    this.camera = new THREE.PerspectiveCamera(62, 1, 5, 9000);
+    this.camera = new THREE.PerspectiveCamera(58, 1, 5, 4500);
     this.scene.background = new THREE.Color(0x79c7ff);
-    this.scene.fog = new THREE.Fog(0xcdefff, 4200, 8500);
+    this.scene.fog = new THREE.Fog(0xcdefff, 2600, 4400);
     this.glowTex = radialTexture("rgba(255,255,255,1)", "rgba(255,255,255,0)");
     const hemi = new THREE.HemisphereLight(0xeaf7ff, 0x7ec850, 1.55);
     this.scene.add(hemi);
@@ -850,6 +860,7 @@ class Scene3D {
     const fill = new THREE.DirectionalLight(0xffffff, 0.45);
     fill.position.set(-900, 700, -600); this.scene.add(fill);
     this.platform = this.buildArena();
+    this.scene.traverse((o) => { if (o instanceof THREE.Mesh && o.name !== "bridge") o.castShadow = false; });
     for (let i = 0; i < TOTAL; i++) this.karts.push(this.buildKart(KART_COLORS[i], i));
     for (let i = 0; i < 13; i++) this.pickups.push(this.buildPickup());
     for (let i = 0; i < 44; i++) this.projPool.push(this.buildProj());
@@ -900,23 +911,23 @@ class Scene3D {
   buildArena(): THREE.Mesh {
     const S = this.scene;
     /* bright daytime sky dome + sun + clouds */
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(7600, 24, 14),
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(4300, 24, 14),
       new THREE.MeshBasicMaterial({ map: skyTexture(), side: THREE.BackSide, fog: false }));
     S.add(sky);
     const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xfff2a8, transparent: true, opacity: 0.95, fog: false, depthWrite: false }));
-    sunSprite.scale.set(1500, 1500, 1); sunSprite.position.set(3200, 3000, -4200); S.add(sunSprite);
+    sunSprite.scale.set(1100, 1100, 1); sunSprite.position.set(1800, 1700, -2400); S.add(sunSprite);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + (i % 3) * 0.22;
       const cloud = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffffff, transparent: true, opacity: 0.92, fog: false, depthWrite: false }));
-      cloud.scale.set(1500 + (i % 4) * 420, 430 + (i % 3) * 120, 1);
-      cloud.position.set(Math.cos(a) * 5600, 1500 + (i % 4) * 420, Math.sin(a) * 5600);
+      cloud.scale.set(1050 + (i % 4) * 300, 320 + (i % 3) * 90, 1);
+      cloud.position.set(Math.cos(a) * 3800, 1150 + (i % 4) * 320, Math.sin(a) * 3800);
       S.add(cloud);
     }
     /* green hills + grass + checker apron */
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2 + 0.18, h = 380 + (i % 4) * 130;
       const hill = new THREE.Mesh(new THREE.ConeGeometry(1050 + (i % 3) * 300, h, 9), this.mat(i % 2 ? "#63C96B" : "#7ED37E", 1));
-      hill.position.set(Math.cos(a) * 4300, h / 2 - 60, Math.sin(a) * 4300); S.add(hill);
+      hill.position.set(Math.cos(a) * 3550, h / 2 - 60, Math.sin(a) * 3550); S.add(hill);
     }
     const grass = new THREE.Mesh(new THREE.CircleGeometry(4600, 44), this.mat("#58B947", 1));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -6; grass.receiveShadow = true; S.add(grass);
@@ -927,6 +938,32 @@ class Scene3D {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(WORLD, WORLD),
       new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.75, metalness: 0.02 }));
     floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; S.add(floor);
+    /* colourful quadrant pads + spawn pads + centre ring (Smash-style arena feel) */
+    const padCols = ["#FF5A5A", "#FFC400", "#37C978", "#4D96FF"];
+    [[-450, -450], [450, -450], [-450, 450], [450, 450]].forEach(([px, pz], i) => {
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(318, 36),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(padCols[i]), transparent: true, opacity: 0.16, depthWrite: false }));
+      pad.rotation.x = -Math.PI / 2; pad.position.set(px, 1.6, pz); S.add(pad);
+      const edge = new THREE.Mesh(new THREE.RingGeometry(302, 318, 36),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(padCols[i]), transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+      edge.rotation.x = -Math.PI / 2; edge.position.set(px, 1.8, pz); S.add(edge);
+    });
+    for (let i = 0; i < TOTAL; i++) {
+      const a = (i / TOTAL) * Math.PI * 2 - Math.PI / 2;
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(74, 26),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(KART_COLORS[i]), transparent: true, opacity: 0.5, depthWrite: false }));
+      pad.rotation.x = -Math.PI / 2;
+      pad.position.set(Math.cos(a) * 640, 1.9, Math.sin(a) * 640); S.add(pad);
+      const ringPad = new THREE.Mesh(new THREE.RingGeometry(74, 84, 26),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+      ringPad.rotation.x = -Math.PI / 2;
+      ringPad.position.set(Math.cos(a) * 640, 2.1, Math.sin(a) * 640); S.add(ringPad);
+    }
+    const centreRing = new THREE.Mesh(new THREE.RingGeometry(272, 306, 44),
+      new THREE.MeshStandardMaterial({ map: stripeTexture("#ffffff", "#26303F"), roughness: 0.7 }));
+    (centreRing.material as THREE.MeshStandardMaterial).map!.repeat.set(22, 1);
+    centreRing.rotation.x = -Math.PI / 2; centreRing.position.y = 2.2;
+    centreRing.receiveShadow = true; S.add(centreRing);
     /* rainbow rotating centre platform + hammer */
     const platform = new THREE.Mesh(new THREE.CylinderGeometry(252, 266, 16, 40),
       [this.mat("#FF3355", 0.5), new THREE.MeshStandardMaterial({ map: platformTexture(), roughness: 0.55 }), this.mat("#FF3355", 0.5)]);
@@ -999,12 +1036,12 @@ class Scene3D {
       } else if (o.kind === "tires") {
         const tireCols = ["#26303F", "#FF3355", "#26303F"];
         for (let i = 0; i < 3; i++) {
-          const tire = new THREE.Mesh(new THREE.TorusGeometry(47, 22, 10, 22), this.mat(tireCols[i], 0.85));
-          tire.rotation.x = Math.PI / 2; tire.position.y = 23 + i * 41;
+          const tire = new THREE.Mesh(new THREE.TorusGeometry(38, 17, 10, 22), this.mat(tireCols[i], 0.85));
+          tire.rotation.x = Math.PI / 2; tire.position.y = 18 + i * 32;
           tire.castShadow = true; tire.receiveShadow = true; g.add(tire);
         }
-        const top = new THREE.Mesh(new THREE.TorusGeometry(47, 9, 8, 22), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-        top.rotation.x = Math.PI / 2; top.position.y = 126; g.add(top);
+        const top = new THREE.Mesh(new THREE.TorusGeometry(38, 7, 8, 22), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        top.rotation.x = Math.PI / 2; top.position.y = 98; g.add(top);
       } else {
         const bar = new THREE.Mesh(new THREE.BoxGeometry(152, 68, 46),
           new THREE.MeshStandardMaterial({ map: barrierTex, roughness: 0.6 }));
@@ -1030,17 +1067,23 @@ class Scene3D {
     }
     /* bridge with ramps (drive over the top) */
     {
-      const deck = this.box(640, 18, 156, "#4D96FF", 0, 81, -520, 0.5); S.add(deck);
+      const deck = this.box(640, 18, 156, "#4D96FF", 0, 81, -520, 0.5); deck.name = "bridge"; S.add(deck);
       const deckTop = new THREE.Mesh(new THREE.BoxGeometry(640, 6, 156),
         new THREE.MeshStandardMaterial({ map: stripeTexture("#8FB7D9", "#A8CBE8"), roughness: 0.7 }));
       deckTop.position.set(0, 92, -520); deckTop.receiveShadow = true; S.add(deckTop);
       for (const sd of [-1, 1]) {
-        const rail = this.box(640, 22, 12, "#FF3355", 0, 106, -520 + sd * 72, 0.5); S.add(rail);
+        const rail = this.box(640, 22, 12, "#FF3355", 0, 106, -520 + sd * 72, 0.5); rail.name = "bridge"; S.add(rail);
         const ramp = new THREE.Mesh(new THREE.BoxGeometry(196, 14, 156),
           new THREE.MeshStandardMaterial({ map: stripeTexture("#FF7A1A", "#ffffff"), roughness: 0.55 }));
-        ramp.position.set(sd * 392, 42, -520); ramp.rotation.z = sd * -0.47;
+        ramp.position.set(sd * 392, 42, -520); ramp.rotation.z = sd * -0.47; ramp.name = "bridge";
         ramp.castShadow = true; ramp.receiveShadow = true; S.add(ramp);
         for (const px of [-280, 280]) S.add(this.box(34, 82, 34, "#FFC400", px, 41, -520 + sd * 58, 0.6));
+      }
+      for (let i = 0; i < 5; i++) {
+        const chev = this.box(46, 4, 14, "#ffffff", -240 + i * 120, 97, -538, 0.5);
+        chev.rotation.y = 0.65; S.add(chev);
+        const chev2 = this.box(46, 4, 14, "#ffffff", -240 + i * 120, 97, -502, 0.5);
+        chev2.rotation.y = -0.65; S.add(chev2);
       }
     }
     /* portals */
@@ -1078,7 +1121,7 @@ class Scene3D {
   }
   buildKart(color: string, idx = 0): KartMesh {
     const group = new THREE.Group();
-    group.scale.setScalar(1.16);
+    group.scale.setScalar(0.82);
     const body = new THREE.Group(); group.add(body);
     const paint = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.32, metalness: 0.08 });
     const paintDark = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).multiplyScalar(0.72), roughness: 0.4, metalness: 0.08 });
@@ -1159,17 +1202,27 @@ class Scene3D {
     const hubC = new THREE.Mesh(new THREE.SphereGeometry(4.5, 10, 8), paint);
     hubC.position.set(0, 49, 16); body.add(hubC);
     /* big cartoon wheels */
-    const wheels: THREE.Mesh[] = [], frontPivots: THREE.Group[] = [];
-    for (const [wx, wz, front] of [[-32, 27, 1], [32, 27, 1], [-33, -27, 0], [33, -27, 0]] as const) {
-      const r = front ? 16.5 : 20;
+    const wheels: THREE.Group[] = [], frontPivots: THREE.Group[] = [];
+    for (const [wx, wz, front] of [[-34, 27, 1], [34, 27, 1], [-35, -27, 0], [35, -27, 0]] as const) {
+      const r = front ? 19 : 23;
       const pivot = new THREE.Group(); pivot.position.set(wx, r, wz); body.add(pivot);
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 15, 20), this.mat("#222A38", 0.9));
-      tire.rotation.z = Math.PI / 2; tire.castShadow = true; pivot.add(tire);
-      const ringW = new THREE.Mesh(new THREE.TorusGeometry(r * 0.66, 3.2, 8, 22), wheelMat);
-      ringW.rotation.y = Math.PI / 2; ringW.position.x = wx > 0 ? 8 : -8; pivot.add(ringW);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.42, 16.5, 12), paint);
-      hub.rotation.z = Math.PI / 2; pivot.add(hub);
-      wheels.push(tire); if (front) frontPivots.push(pivot);
+      const wheel = new THREE.Group(); pivot.add(wheel);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 17, 24), this.mat("#222A38", 0.9));
+      tire.rotation.z = Math.PI / 2; tire.castShadow = true; wheel.add(tire);
+      const side = wx > 0 ? 1 : -1;
+      const ringW = new THREE.Mesh(new THREE.TorusGeometry(r * 0.68, 3.6, 8, 24), wheelMat);
+      ringW.rotation.y = Math.PI / 2; ringW.position.x = side * 9; wheel.add(ringW);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.4, r * 0.4, 18.5, 14), paint);
+      hub.rotation.z = Math.PI / 2; wheel.add(hub);
+      for (let i = 0; i < 3; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(3.5, r * 1.32, 7), wheelMat);
+        spoke.position.x = side * 9.5;
+        spoke.rotation.x = (i / 3) * Math.PI;
+        wheel.add(spoke);
+      }
+      const capDot = new THREE.Mesh(new THREE.SphereGeometry(4.6, 10, 8), this.mat("#ffffff", 0.35));
+      capDot.position.x = side * 10; wheel.add(capDot);
+      wheels.push(wheel); if (front) frontPivots.push(pivot);
     }
     const shield = new THREE.Mesh(new THREE.SphereGeometry(60, 20, 14),
       new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.20, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
@@ -1177,9 +1230,9 @@ class Scene3D {
     const nameCanvas = document.createElement("canvas"); nameCanvas.width = 320; nameCanvas.height = 84;
     const nameTex = new THREE.CanvasTexture(nameCanvas);
     const nameSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: nameTex, transparent: true, depthWrite: false }));
-    nameSprite.scale.set(138, 36, 1); nameSprite.position.y = 118; group.add(nameSprite);
+    nameSprite.scale.set(84, 22, 1); nameSprite.position.y = 100; group.add(nameSprite);
     const emoteSprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
-    emoteSprite.scale.set(50, 50, 1); emoteSprite.position.y = 162; emoteSprite.visible = false; group.add(emoteSprite);
+    emoteSprite.scale.set(40, 40, 1); emoteSprite.position.y = 152; emoteSprite.visible = false; group.add(emoteSprite);
     this.scene.add(group);
     return { group, body, wheels, frontPivots, paint: [paint, paintDark, wheelMat], paintKey: color, glowMat, shield, flames, nameSprite, nameCanvas, nameKey: "", emoteSprite, emoteKey: -2, prevY: 0, squash: 0, pop: 0 };
   }
@@ -1208,12 +1261,12 @@ class Scene3D {
   }
   buildPickup() {
     const group = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.RingGeometry(42, 54, 28),
+    const ring = new THREE.Mesh(new THREE.RingGeometry(33, 43, 28),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 4; group.add(ring);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending }));
-    glow.scale.set(190, 190, 1); glow.position.y = 58; group.add(glow);
-    const holder = new THREE.Group(); holder.position.y = 48; group.add(holder);
+    glow.scale.set(138, 138, 1); glow.position.y = 46; group.add(glow);
+    const holder = new THREE.Group(); holder.position.y = 40; group.add(holder);
     this.scene.add(group);
     return { group, holder, ring, kind: "" };
   }
@@ -1286,21 +1339,22 @@ class Scene3D {
       const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.textTexture("?", "#FFD700"), transparent: true, depthWrite: false }));
       q.scale.set(40, 40, 1); q.position.y = 42; g.add(q);
     }
-    g.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
+    g.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = false; });
     /* floating weapon box with the item on top (Smash-style pickup) */
     const outer = new THREE.Group();
     const boxMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(col), roughness: 0.38, emissive: new THREE.Color(col), emissiveIntensity: 0.22 });
     const crate = new THREE.Mesh(new THREE.BoxGeometry(58, 58, 58), boxMat);
-    crate.castShadow = true; outer.add(crate);
+    crate.castShadow = false; outer.add(crate);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(66, 13, 66), this.mat("#ffffff", 0.4));
-    lid.position.y = 33; lid.castShadow = true; outer.add(lid);
+    lid.position.y = 33; lid.castShadow = false; outer.add(lid);
     const rib1 = new THREE.Mesh(new THREE.BoxGeometry(60, 60, 13), this.mat("#ffffff", 0.45));
     outer.add(rib1);
     const rib2 = new THREE.Mesh(new THREE.BoxGeometry(13, 60, 60), this.mat("#ffffff", 0.45));
     outer.add(rib2);
     const q = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.textTexture("?", "#ffffff"), transparent: true, depthWrite: false }));
     q.scale.set(46, 46, 1); q.position.set(0, 2, 0); outer.add(q);
-    g.scale.setScalar(0.62); g.position.y = 66;
+    g.scale.setScalar(0.7); g.position.y = 72;
+    outer.scale.setScalar(0.78);
     outer.add(g);
     return outer;
   }
@@ -1319,9 +1373,9 @@ class Scene3D {
   }
   buildProj() {
     const group = new THREE.Group();
-    const bullet = new THREE.Mesh(new THREE.SphereGeometry(6, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xffe27a }));
-    bullet.scale.set(1, 1, 2.6); group.add(bullet);
+    const bullet = new THREE.Mesh(new THREE.SphereGeometry(7.5, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xeaf7ff }));
+    bullet.scale.set(1, 1, 1.5); group.add(bullet);
     const rocket = new THREE.Group();
     const rb = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 40, 10),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xff5a3c, emissiveIntensity: 0.35, roughness: 0.35 }));
@@ -1335,7 +1389,7 @@ class Scene3D {
     group.add(rocket);
     const mine = new THREE.Group();
     const ms = new THREE.Mesh(new THREE.SphereGeometry(17, 12, 10), this.mat("#2a2f45", 0.5));
-    ms.castShadow = true; mine.add(ms);
+    ms.castShadow = false; mine.add(ms);
     for (let i = 0; i < 6; i++) {
       const spike = new THREE.Mesh(new THREE.ConeGeometry(4.5, 14, 8),
         new THREE.MeshStandardMaterial({ color: 0xf5b921, emissive: 0xf5b921, emissiveIntensity: 0.4 }));
@@ -1384,6 +1438,12 @@ class Scene3D {
     const m = p.sprite.material as THREE.SpriteMaterial;
     m.color.set(color); m.opacity = opacity;
   }
+  stepDownPixelRatio() {
+    if (!this.mobile || this.pixelRatio <= 1.0) return false;
+    this.pixelRatio = Math.max(1.0, Math.round((this.pixelRatio - 0.15) * 100) / 100);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    return true;
+  }
   resize(w: number, h: number) {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / Math.max(1, h);
@@ -1422,7 +1482,7 @@ class Scene3D {
       km.body.rotation.z = clamp(-v.steer * clamp(v.speed / 380, 0, 1) * 0.16, -0.2, 0.2);
       km.body.rotation.x = v.y > 0 ? -0.1 : clamp((v.boost ? -0.05 : 0), -0.08, 0.08);
       km.body.position.y = Math.sin(this.time * 22 + i * 2) * (v.speed > 30 ? 0.9 : 0.3);
-      for (const w of km.wheels) w.rotation.x += (v.speed * dt) / 16;
+      for (const w of km.wheels) w.rotation.x += (v.speed * dt) / 20;
       for (const p of km.frontPivots) p.rotation.y = v.steer * 0.42;
       km.shield.visible = v.shield;
       if (v.shield) { km.shield.rotation.y += dt * 2.2; const s = 1 + Math.sin(this.time * 6) * 0.05; km.shield.scale.set(s, s, s); }
@@ -1463,7 +1523,7 @@ class Scene3D {
         (slot.ring.material as THREE.MeshBasicMaterial).color.set(PICK_COLOR[p.kind]);
       }
       slot.group.position.set(p.x, 0, p.z);
-      slot.holder.position.y = 58 + Math.sin(this.time * 3 + i * 1.3) * 9;
+      slot.holder.position.y = 44 + Math.sin(this.time * 3 + i * 1.3) * 7;
       slot.holder.rotation.y += dt * 2.1;
       const rs = 1 + Math.sin(this.time * 4 + i) * 0.13;
       slot.ring.scale.set(rs, rs, 1);
@@ -1475,11 +1535,13 @@ class Scene3D {
       slot.bullet.visible = p.kind === "bullet";
       slot.rocket.visible = p.kind === "rocket";
       slot.mine.visible = p.kind === "mine";
-      slot.group.position.set(p.x, p.kind === "mine" ? 18 : p.y, p.z);
+      slot.group.scale.setScalar(p.kind === "mine" ? 0.82 : 0.78);
+      slot.group.position.set(p.x, p.kind === "mine" ? Math.max(15, p.y) : p.y, p.z);
       slot.group.rotation.y = Math.atan2(Math.cos(p.angle), Math.sin(p.angle));
       if (p.kind === "mine") {
         const s = 1 + Math.sin(this.time * 10) * 0.1;
         slot.mine.scale.set(s, s, s);
+        if (p.y > 16) slot.mine.rotation.x += dt * 9; else slot.mine.rotation.x = 0;
       }
     });
     /* particles update */
@@ -1514,7 +1576,7 @@ class Scene3D {
     const me = view[opts.myIdx];
     if (opts.menu || !me) {
       const a = this.time * 0.32;
-      const target = new THREE.Vector3(-260 + Math.sin(a) * 335, 165, 580 + Math.cos(a) * 335);
+      const target = this.tmpA.set(-260 + Math.sin(a) * 440, 215, 580 + Math.cos(a) * 440);
       this.camPos.lerp(target, 1 - Math.exp(-3.2 * dt));
       this.camera.position.copy(this.camPos);
       this.camera.lookAt(-260, 56, 580);
@@ -1523,9 +1585,9 @@ class Scene3D {
       const turnRate = opts.countT > 0 ? 0.7 : 2.15;
       this.camHeading += clamp(angDiff(me.angle, this.camHeading), -turnRate * dt, turnRate * dt);
       const speed01 = clamp(me.speed / 380, 0, 1.4);
-      const dist = opts.countT > 0 ? 430 : 428 + speed01 * 48;
-      const height = opts.countT > 0 ? 300 : 282 + speed01 * 30;
-      const desired = new THREE.Vector3(
+      const dist = opts.countT > 0 ? 575 : 565 + speed01 * 62;
+      const height = opts.countT > 0 ? 405 : 392 + speed01 * 42;
+      const desired = this.tmpB.set(
         me.x - Math.cos(this.camHeading) * dist,
         height + me.y * 0.55,
         me.z - Math.sin(this.camHeading) * dist,
@@ -1540,18 +1602,22 @@ class Scene3D {
         this.shake *= Math.exp(-7.5 * dt);
       }
       this.camera.lookAt(
-        me.x + Math.cos(this.camHeading) * 262,
-        48 + me.y * 0.6,
-        me.z + Math.sin(this.camHeading) * 262,
+        me.x + Math.cos(this.camHeading) * 235,
+        38 + me.y * 0.6,
+        me.z + Math.sin(this.camHeading) * 235,
       );
-      const targetFov = 62 + speed01 * 6 + (me.boost ? 4 : 0);
+      const targetFov = 58 + speed01 * 5 + (me.boost ? 3 : 0);
       if (Math.abs(this.fov - targetFov) > 0.08) {
         this.fov += (targetFov - this.fov) * Math.min(1, dt * 4.5);
         this.camera.fov = this.fov; this.camera.updateProjectionMatrix();
       }
       const sx = Math.round(me.x / 60) * 60, sz = Math.round(me.z / 60) * 60;
-      this.sun.position.set(sx + 850, 1500, sz + 520);
-      this.sun.target.position.set(sx, 0, sz);
+      const cell = sx + "," + sz;
+      if (cell !== this.sunCell) {
+        this.sunCell = cell;
+        this.sun.position.set(sx + 850, 1500, sz + 520);
+        this.sun.target.position.set(sx, 0, sz);
+      }
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -1593,6 +1659,8 @@ export default function KartSmashRidge() {
   const [showSettings, setShowSettings] = useState(false);
   const [profile, setProfile] = useState({ coins: 150, gems: 5, xp: 0, skins: [0], wheels: [0] });
   const [reward, setReward] = useState<{ coins: number; xp: number; gems: number } | null>(null);
+  const [portrait, setPortrait] = useState(false);
+  const portraitRef = useRef(false);
   const [mini, setMini] = useState<{ x: number; z: number; color: string; me: boolean; alive: boolean }[]>([]);
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -1630,6 +1698,21 @@ export default function KartSmashRidge() {
   nameRef.current = name; diffRef.current = diff;
   screenRef.current = screen; roleRef.current = role; pausedRef.current = paused;
 
+  const goLandscape = () => {
+    try {
+      const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+      const lock = () => {
+        try {
+          const so = window.screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+          void so.lock?.("landscape").catch(() => {});
+        } catch {}
+      };
+      if (document.fullscreenElement) { lock(); return; }
+      const req = el.requestFullscreen?.bind(el) || el.webkitRequestFullscreen?.bind(el);
+      if (req) { const r = req() as unknown as Promise<void> | undefined; if (r && r.then) r.then(lock).catch(lock); else setTimeout(lock, 80); }
+      else lock();
+    } catch {}
+  };
   const audio = () => {
     if (!audioRef.current) audioRef.current = new KartAudio();
     return audioRef.current;
@@ -1840,12 +1923,13 @@ export default function KartSmashRidge() {
     if (sc) {
       const a = (myIdx / TOTAL) * Math.PI * 2 - Math.PI / 2;
       sc.camHeading = Math.atan2(-Math.sin(a), -Math.cos(a));
-      sc.camPos.set(Math.cos(a) * 1080, 560, Math.sin(a) * 1080);
+      sc.camPos.set(Math.cos(a) * 1220, 640, Math.sin(a) * 1220);
     }
     audio().ensure(); audio().music(true);
     setScreen("play");
   }
   function startOffline() {
+    goLandscape();
     audio().ensure(); audio().click();
     try { localStorage.setItem("playridge:kart-name", nameRef.current); } catch {}
     const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5).slice(0, TOTAL - 1);
@@ -1872,6 +1956,7 @@ export default function KartSmashRidge() {
     mqtt.connect();
   }
   function createRoom() {
+    goLandscape();
     audio().ensure(); audio().click();
     try { localStorage.setItem("playridge:kart-name", nameRef.current); } catch {}
     const chars = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -1886,6 +1971,7 @@ export default function KartSmashRidge() {
     connectMqtt(() => setStatus("Room ready — share the code!"));
   }
   function joinRoom() {
+    goLandscape();
     const code = joinCode.trim().toUpperCase();
     if (code.length !== 6) { setStatus("Enter the 6-character room code"); return; }
     audio().ensure(); audio().click();
@@ -1908,6 +1994,7 @@ export default function KartSmashRidge() {
     });
   }
   function hostStart() {
+    goLandscape();
     if (roleRef.current !== "host") return;
     audio().ensure(); audio().click();
     const humans: RosterEntry[] = membersRef.current.map((m) => ({ id: m.id, name: m.name, bot: false }));
@@ -2022,6 +2109,12 @@ export default function KartSmashRidge() {
 
   useEffect(() => {
     silence();
+    const checkPortrait = () => { const p = window.innerHeight > window.innerWidth && window.innerWidth <= 920; portraitRef.current = p; setPortrait(p); };
+    checkPortrait();
+    window.addEventListener("resize", checkPortrait);
+    window.addEventListener("orientationchange", checkPortrait);
+    const firstTap = () => { if (Math.min(window.innerWidth, window.innerHeight) <= 920) goLandscape(); };
+    window.addEventListener("pointerdown", firstTap, { once: true });
     try {
       const savedName = localStorage.getItem("playridge:kart-name");
       if (savedName) setName(savedName);
@@ -2041,13 +2134,15 @@ export default function KartSmashRidge() {
     doResize();
     const ro = new ResizeObserver(doResize);
     ro.observe(container);
-    let raf = 0, last = performance.now(), hudT = 0, netT = 0, menuT = 0;
+    let raf = 0, last = performance.now(), hudT = 0, netT = 0, menuT = 0, fpsT = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       const rawDt = (now - last) / 1000;
       fpsRef.current = fpsRef.current * 0.92 + (1 / Math.max(rawDt, 0.001)) * 0.08;
       const dt = clamp(rawDt, 0.001, 0.1);
       last = now;
+      fpsT += dt;
+      if (fpsT > 2.5) { fpsT = 0; if (fpsRef.current < 45) scene.stepDownPixelRatio(); }
       const scr = screenRef.current;
       const sim = simRef.current;
       let view: ViewKart[];
@@ -2074,13 +2169,13 @@ export default function KartSmashRidge() {
             }));
           }
           netT -= dt;
-          if (netT <= 0 && scr === "play" && !pausedRef.current) {
+          if (netT <= 0 && scr === "play" && !pausedRef.current && !portraitRef.current) {
             netT = 1 / 15;
             const inp = localInput();
             publish({ type: "input", from: myIdRef.current, ...inp });
           }
         } else if (sim) {
-          if (scr === "play" && !pausedRef.current) {
+          if (scr === "play" && !pausedRef.current && !portraitRef.current) {
             sim.karts[myIdxRef.current].input = localInput();
             let remain = dt * (performance.now() < slowRef.current ? 0.35 : 1);
             while (remain > 0) {
@@ -2175,6 +2270,11 @@ export default function KartSmashRidge() {
       createRoom: () => createRoom(),
     };
     return () => {
+      window.removeEventListener("resize", checkPortrait);
+      window.removeEventListener("orientationchange", checkPortrait);
+      window.removeEventListener("pointerdown", firstTap);
+      try { (window.screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.(); } catch {}
+      try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); } catch {}
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener("keydown", kd);
@@ -2218,14 +2318,14 @@ export default function KartSmashRidge() {
       const inp = inputRef.current;
       inp.joyId = e.pointerId; inp.joyOx = e.clientX; inp.joyOy = e.clientY;
       const base = joyBaseRef.current, knob = joyKnobRef.current;
-      if (base) { base.style.left = `${e.clientX - 62}px`; base.style.top = `${e.clientY - 62}px`; base.style.opacity = "1"; }
+      if (base) { base.style.left = `${e.clientX - 54}px`; base.style.top = `${e.clientY - 54}px`; base.style.opacity = "1"; }
       if (knob) knob.style.transform = "translate(0px,0px)";
     },
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
       const inp = inputRef.current;
       if (e.pointerId !== inp.joyId) return;
       let dx = e.clientX - inp.joyOx, dy = e.clientY - inp.joyOy;
-      const len = Math.hypot(dx, dy), max = 52;
+      const len = Math.hypot(dx, dy), max = 44;
       if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
       inp.joyX = dx / max; inp.joyY = dy / max;
       const knob = joyKnobRef.current;
@@ -2256,7 +2356,7 @@ export default function KartSmashRidge() {
     onPointerCancel: () => { inputRef.current[field] = false; },
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
-  const weaponLabel = hud.weapon === "none" ? "Blaster" : PICK_LABEL[hud.weapon as PickupKind];
+  const weaponLabel = hud.weapon === "none" ? "Barf Blaster" : PICK_LABEL[hud.weapon as PickupKind];
   const myRank = board.findIndex((b) => b.idx === myIdxRef.current) + 1;
 
   return (
@@ -2274,9 +2374,11 @@ export default function KartSmashRidge() {
           ) : (
             <Link href="/" className="ks-iconbtn" aria-label="PlayRidge home"><Home size={20} /></Link>
           )}
-          <button className="ks-iconbtn" aria-label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>
-            {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-          </button>
+          {screen !== "play" && screen !== "over" && (
+            <button className="ks-iconbtn" aria-label={muted ? "Unmute" : "Mute"} onClick={toggleMute}>
+              {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            </button>
+          )}
         </div>
         {screen === "play" && (
           <div className={`ks-timer ${hud.time <= 30 ? "ks-timer-low" : ""} ${hud.tadga ? "ks-timer-tadga" : ""}`}>
@@ -2576,6 +2678,16 @@ export default function KartSmashRidge() {
         </div>
       )}
 
+      {portrait && (
+        <div className="ks-rotate" role="dialog" aria-label="Rotate your phone" onClick={goLandscape}>
+          <div className="ks-rotate-phone"><RotateCw size={34} /></div>
+          <div className="ks-rotate-title">PHONE GHUMAO</div>
+          <div className="ks-rotate-sub">Kart Smash Ridge landscape mein khelo</div>
+          <button className="ks-rotate-btn" onClick={goLandscape}>LANDSCAPE KARO</button>
+          <Link href="/" className="ks-rotate-home"><Home size={15} /> PlayRidge Home</Link>
+        </div>
+      )}
+
       <style>{KS_CSS}</style>
     </main>
   );
@@ -2800,4 +2912,106 @@ const KS_CSS = `
 
 .ks-card .ks-online-sm{width:auto;flex:1}
 .ks-joinrow .ks-join{padding:0 16px}
+
+/* ---- v3 landscape + compact HUD ---- */
+.ks-iconbtn{width:40px;height:40px}
+.ks-timer{font-size:18px;padding:6px 14px}
+.ks-board{min-width:112px;padding:5px 7px}
+.ks-board-row{font-size:12px;padding:1.5px 4px}
+.ks-board-name{max-width:66px}
+.ks-minimap{width:78px;height:78px;top:calc(176px + env(safe-area-inset-top))}
+.ks-minimap span{width:9px;height:9px}
+.ks-minimap span.ks-mini-me{width:13px;height:13px}
+.ks-feed-row{font-size:12px;padding:2px 10px}
+.ks-joybase{width:108px;height:108px;left:20px;bottom:82px}
+.ks-joyknob{width:48px;height:48px}
+.ks-actions{grid-template-columns:56px 74px;grid-template-rows:56px 84px;gap:8px;bottom:calc(72px + env(safe-area-inset-bottom))}
+.ks-fire{width:84px;height:84px;font-size:12.5px}
+.ks-jump,.ks-drift{width:62px;height:62px;font-size:10px}
+.ks-horn{width:46px;height:46px}
+.ks-hpwrap{padding:5px 12px;font-size:13px}
+.ks-hpbar{width:min(24vw,98px);height:10px}
+.ks-weapon{font-size:13px;padding:3px 12px}
+.ks-rank{font-size:18px}
+.ks-toast{font-size:14px;padding:5px 15px;bottom:20%}
+.ks-rotate{position:absolute;inset:0;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:linear-gradient(180deg,#2FA8FF 0%,#79C7FF 46%,#58B947 130%)}
+.ks-rotate-phone{width:92px;height:92px;border-radius:26px;background:#ffffff;border:4px solid #17365D;color:#17365D;display:flex;align-items:center;justify-content:center;box-shadow:0 7px 0 rgba(23,54,93,.9);animation:ks-rotate-wiggle 1.6s ease-in-out infinite}
+@keyframes ks-rotate-wiggle{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
+.ks-rotate-title{font-family:'Lilita One',sans-serif;font-size:40px;color:#ffffff;letter-spacing:.03em;text-shadow:0 4px 0 #17365D}
+.ks-rotate-sub{font-weight:800;font-size:16px;color:#17365D;background:rgba(255,255,255,.9);border:3px solid #17365D;border-radius:999px;padding:7px 18px;box-shadow:0 4px 0 rgba(23,54,93,.85)}
+.ks-rotate-btn{font-family:'Lilita One',sans-serif;font-size:23px;letter-spacing:.05em;color:#ffffff;text-shadow:0 2px 0 rgba(23,54,93,.55);background:linear-gradient(180deg,#8FE63A,#4DBD0A);border:3.5px solid #17365D;border-radius:18px;padding:13px 34px;cursor:pointer;box-shadow:0 7px 0 #17365D}
+.ks-rotate-btn:active{transform:translateY(4px);box-shadow:0 3px 0 #17365D}
+.ks-rotate-home{display:flex;align-items:center;gap:6px;color:#ffffff;font-weight:900;font-size:14px;text-decoration:none;text-shadow:0 2px 0 rgba(23,54,93,.85)}
+@media (orientation:landscape) and (max-height:520px){
+  .ks-topbar{padding:calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left))}
+  .ks-iconbtn{width:36px;height:36px;border-radius:11px}
+  .ks-timer{font-size:16px;padding:4px 12px}
+  .ks-board{min-width:102px;padding:4px 6px;border-radius:13px}
+  .ks-board-row{font-size:11px;padding:1px 3px}
+  .ks-board-name{max-width:58px}
+  .ks-dot{width:8px;height:8px}
+  .ks-minimap{width:68px;height:68px;top:calc(148px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));border-radius:13px}
+  .ks-feed{top:calc(52px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left))}
+  .ks-feed-row{font-size:11px}
+  .ks-banner{top:17%;font-size:clamp(26px,7vh,40px)}
+  .ks-count{top:24%;font-size:76px}
+  .ks-respawn{top:28%;font-size:34px}
+  .ks-joyzone{width:42%;height:78%}
+  .ks-joybase{width:96px;height:96px;bottom:64px}
+  .ks-joyknob{width:44px;height:44px}
+  .ks-actions{grid-template-columns:50px 68px;grid-template-rows:50px 76px;gap:7px;right:calc(10px + env(safe-area-inset-right));bottom:calc(58px + env(safe-area-inset-bottom))}
+  .ks-fire{width:76px;height:76px}
+  .ks-jump,.ks-drift{width:56px;height:56px}
+  .ks-horn{width:42px;height:42px}
+  .ks-hud-bottom{left:calc(10px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));gap:4px}
+  .ks-hpwrap{padding:4px 11px;font-size:12.5px}
+  .ks-hpbar{width:86px}
+  .ks-weapon{font-size:12px;padding:2px 11px}
+  .ks-rank{font-size:16px}
+  .ks-menu{gap:5px;padding:calc(48px + env(safe-area-inset-top)) 14px calc(8px + env(safe-area-inset-bottom))}
+  .ks-title{margin-top:0}
+  .ks-title-kart{font-size:36px}.ks-title-smash{font-size:40px}.ks-title-ridge{font-size:28px}
+  .ks-subtitle{font-size:11px;padding:3px 13px}
+  .ks-preview{min-height:34px}
+  .ks-card{margin-left:0;padding:10px 12px;gap:8px;border-radius:20px}
+  .ks-name,.ks-code{padding:8px 12px;font-size:15px}
+  .ks-diff{padding:6px 0;font-size:12px}
+  .ks-play{padding:10px;font-size:25px}
+  .ks-online{padding:9px;font-size:14.5px}
+  .ks-player-chip{top:calc(50px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));padding:5px 11px 5px 6px;border-radius:15px}
+  .ks-avatar{width:32px;height:32px}
+  .ks-wallet{top:calc(50px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right))}
+  .ks-wallet-pill{font-size:13px;padding:5px 11px}
+  .ks-side-circles{top:32%;left:calc(10px + env(safe-area-inset-left));gap:8px}
+  .ks-side-circles button{width:48px;height:48px}
+  .ks-room-title{font-size:27px}
+  .ks-room-code{font-size:34px;padding:7px 20px 7px 26px}
+  .ks-member{padding:7px 12px;font-size:14.5px}
+  .ks-garage-screen{padding-top:calc(50px + env(safe-area-inset-top));overflow-y:auto}
+  .ks-garage-title{font-size:26px}
+  .ks-garage-arrows button{width:46px;height:46px}
+  .ks-garage-name{font-size:20px}
+  .ks-item-card{padding:6px 2px;font-size:10px}
+  .ks-item-dot{width:20px;height:20px}
+  .ks-panel{padding:16px;gap:10px;max-height:94dvh;overflow-y:auto}
+  .ks-panel-title{font-size:29px}
+  .ks-result-row{padding:7px 12px;font-size:14.5px}
+  .ks-minimap{top:calc(124px + env(safe-area-inset-top));width:64px;height:64px}
+  .ks-menu{padding-top:calc(44px + env(safe-area-inset-top));gap:4px}
+  .ks-title-kart{font-size:31px}.ks-title-smash{font-size:35px}.ks-title-ridge{font-size:24px}
+  .ks-subtitle{font-size:10.5px;padding:2px 12px}
+  .ks-preview{min-height:0;flex:none;height:4px}
+  .ks-card{padding:9px 12px;gap:7px;width:min(94vw,384px)}
+  .ks-name,.ks-code{padding:7px 12px;font-size:14.5px}
+  .ks-diff{padding:5px 0}
+  .ks-play{padding:9px;font-size:23px}
+  .ks-online{padding:8px}
+  .ks-side-circles button span{font-size:6.5px}
+  .ks-rank{display:none}
+  .ks-joybase{opacity:.4}
+  .ks-timer{font-size:15px;padding:3px 11px}
+  .ks-actions{right:calc(18px + env(safe-area-inset-right));bottom:calc(62px + env(safe-area-inset-bottom))}
+  .ks-hud-bottom{left:calc(16px + env(safe-area-inset-left))}
+  .ks-board{right:0}
+}
 `;

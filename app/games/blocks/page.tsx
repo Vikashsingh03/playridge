@@ -212,10 +212,12 @@ export default function Blocks() {
     <main className="bk" onPointerMove={move}
       onPointerUp={() => { if (drag) place(drag.i, drag.row, drag.col); setDrag(null); }}>
       <style>{`
-        body:has(.bk) footer,body:has(.bk) .bottom{display:none!important}
-        .bk{min-height:calc(100dvh - 70px);background:#7a4a5e;color:#fff;font-family:Arial,Helvetica,sans-serif;
-          padding:12px 10px 84px;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
-        .bk-wrap{max-width:480px;margin:0 auto;text-align:center}
+        body:has(.bk) header,body:has(.bk) nav,body:has(.bk) footer,body:has(.bk) .bottom{display:none!important}
+        .bk{position:fixed;inset:0;z-index:999;width:100vw;height:100dvh;background:#7a4a5e;color:#fff;
+          font-family:Arial,Helvetica,sans-serif;display:flex;overflow-y:auto;
+          padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));
+          touch-action:none;user-select:none;-webkit-user-select:none}
+        .bk-wrap{width:min(540px,100%);margin:auto;text-align:center}
         .bk-title{font-size:52px;font-weight:900;letter-spacing:2px;margin:26px 0 18px;text-shadow:0 4px 0 #0004}
         .bk-card{background:#fff;color:#333;border-radius:26px;padding:30px 26px 38px;box-shadow:0 18px 40px #0005}
         .bk-card h2{font-size:34px;margin:0 0 6px;letter-spacing:1px}
@@ -228,11 +230,12 @@ export default function Blocks() {
         .bk-play:active{transform:translateY(4px);box-shadow:0 4px 0 #155a94}
         .bk-back{display:inline-block;background:#e08a63;color:#fff;border:0;border-radius:14px 14px 0 0;
           padding:13px 54px;font-size:21px;font-weight:900;cursor:pointer;margin-top:22px;text-decoration:none}
-        .bk-level{background:#3d4a57;min-height:100vh;margin:-18px -14px -40px;padding:44px 16px}
+        .bk-level{position:absolute;inset:0;background:#3d4a57;overflow-y:auto;display:flex;flex-direction:column;
+          justify-content:center;padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
         .bk-face{width:150px;height:150px;font-weight:900;color:#111;border-radius:50%;background:#f7b733;border:14px solid #111;
           outline:12px solid #fff;margin:0 auto -64px;position:relative;z-index:2;display:flex;
           align-items:center;justify-content:center;font-size:44px}
-        .bk-panel{background:#2f3b47;border-radius:28px;padding:96px 30px 44px;max-width:480px;margin:0 auto;text-align:center}
+        .bk-panel{background:#2f3b47;border-radius:28px;padding:96px 30px 44px;width:min(480px,100%);margin:0 auto;text-align:center}
         .bk-panel h2{font-size:46px;margin:0 0 34px;letter-spacing:2px}
         .bk-slider{width:100%;accent-color:#f7b733;height:44px;cursor:pointer}
         .bk-panel p{font-size:21px;font-weight:700;line-height:1.4;margin:8px 0 38px}
@@ -244,7 +247,7 @@ export default function Blocks() {
         .bk-banner{background:#f6c94c;color:#333;border-radius:9px;padding:5px 42px;font-weight:700;
           display:flex;flex-direction:column;line-height:1.08;box-shadow:-14px 0 0 -6px #d9a92e,14px 0 0 -6px #d9a92e}
         .bk-banner b{font-size:30px}
-        .bk-board{width:min(100%,42dvh);margin-inline:auto;display:grid;grid-template-columns:repeat(9,1fr);gap:2px;background:#5e2f1f;border:8px solid #f0a878;border-radius:16px;padding:0;margin-top:26px;position:relative}
+        .bk-board{width:min(100%,56dvh);margin-inline:auto;display:grid;grid-template-columns:repeat(9,1fr);gap:2px;background:#5e2f1f;border:8px solid #f0a878;border-radius:16px;padding:0;margin-top:26px;position:relative}
         .bk-cell{aspect-ratio:1;border-radius:1px;background:#6e3524;transition:background .15s}
         .bk-cell.alt{background:#96502f}
         .bk-cell.hole{background:#2b1a24;border-radius:0;box-shadow:0 0 0 2px #2b1a24}
@@ -267,7 +270,7 @@ export default function Blocks() {
         .bk-over button{background:#f6c94c;color:#333;border:0;border-radius:16px;padding:16px 30px;
           font-size:20px;font-weight:900;cursor:pointer;margin:8px}
         @media (max-width:480px){
-          .bk{padding:10px 8px 96px}
+          .bk{padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
           .bk-title{font-size:40px;margin:14px 0 12px}
           .bk-card{padding:22px 18px 28px;border-radius:22px}
           .bk-card h2{font-size:27px}
@@ -282,6 +285,15 @@ export default function Blocks() {
           .bk-board{border-width:6px;margin-top:18px}
           .bk-tray{min-height:128px;margin-top:8px}
           .bk-piece{padding:10px}
+        }
+        @media (max-height:520px){
+          .bk-title{font-size:32px;margin:4px 0 8px}
+          .bk-card{padding:16px 18px 20px}.bk-card p{margin-bottom:14px}
+          .bk-face{width:84px;height:84px;margin-bottom:-40px;font-size:30px}
+          .bk-panel{padding:56px 20px 22px}.bk-panel h2{font-size:30px;margin-bottom:10px}
+          .bk-panel p{margin:2px 0 14px}.bk-go{padding:14px;font-size:24px}
+          .bk-ball{width:48px;height:48px}.bk-board{width:min(100%,46dvh);margin-top:10px}
+          .bk-tray{min-height:82px;margin-top:2px}.bk-piece{padding:6px}
         }
         .bk-bell{background:#fff;border:0;border-radius:50%;width:46px;height:46px;font-size:21px;cursor:pointer;flex:none}
         .bk-music{background:#ffffff26;color:#fff;border:0;border-radius:99px;padding:11px 24px;

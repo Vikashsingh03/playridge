@@ -209,7 +209,6 @@ export default function LudoRidge() {
   const gameRef = useRef<Game | null>(null);
   const fastRef = useRef(false);
   const mutedRef = useRef(false);
-  const audioRef = useRef<AudioContext | null>(null);
   const busyRef = useRef(false);
 
   const setGame = useCallback((g: Game | null) => { gameRef.current = g; setGameState(g ? { ...g } : null); }, []);
@@ -227,27 +226,53 @@ export default function LudoRidge() {
   }, []);
   useEffect(() => { mutedRef.current = muted; try { localStorage.setItem("playridge:ludo-muted", muted ? "1" : "0"); } catch {} }, [muted]);
 
-  const tone = useCallback((f: number, t = 0.12, type: OscillatorType = "sine", delay = 0, vol = 0.16) => {
+  const musicRef = useRef<HTMLAudioElement | null>(null);
+  const playSfx = useCallback((name: string, vol = 0.9) => {
     if (mutedRef.current) return;
     try {
-      audioRef.current = audioRef.current || new (window.AudioContext || (window as any).webkitAudioContext)();
-      const ctx = audioRef.current, o = ctx.createOscillator(), gn = ctx.createGain();
-      o.type = type; o.frequency.value = f;
-      gn.gain.setValueAtTime(vol, ctx.currentTime + delay);
-      gn.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + t);
-      o.connect(gn); gn.connect(ctx.destination);
-      o.start(ctx.currentTime + delay); o.stop(ctx.currentTime + delay + t);
+      const a = new Audio(`/ludo/sound/${name}.mp3`);
+      a.volume = vol;
+      (window as any).__ludoSounds = ((window as any).__ludoSounds || 0) + 1;
+      if ((name === "win" || name === "capture") && musicRef.current) {
+        musicRef.current.volume = 0.08;
+        setTimeout(() => { if (musicRef.current) musicRef.current.volume = 0.22; }, 1600);
+      }
+      a.play().catch(() => {});
     } catch {}
   }, []);
+  const startMusic = useCallback(() => {
+    if (mutedRef.current) return;
+    try {
+      if (!musicRef.current) {
+        const m = new Audio("/ludo/sound/bg-music.mp3");
+        m.loop = true; m.volume = 0.22; musicRef.current = m;
+      }
+      musicRef.current.play().catch(() => {});
+    } catch {}
+  }, []);
+  useEffect(() => {
+    const kick = () => startMusic();
+    window.addEventListener("pointerdown", kick);
+    return () => { window.removeEventListener("pointerdown", kick); musicRef.current?.pause(); musicRef.current = null; };
+  }, [startMusic]);
+  useEffect(() => {
+    if (muted) musicRef.current?.pause();
+    else startMusic();
+  }, [muted, startMusic]);
   const sfx = {
-    button: () => tone(660, 0.08, "triangle"),
-    dice: () => { for (let i = 0; i < 5; i++) tone(300 + Math.random() * 500, 0.05, "square", i * 0.09, 0.06); },
-    step: () => tone(520, 0.06, "triangle", 0, 0.1),
-    leave: () => { tone(523, 0.1, "triangle"); tone(784, 0.14, "triangle", 0.09); },
-    capture: () => { tone(220, 0.2, "sawtooth", 0, 0.14); tone(110, 0.3, "sawtooth", 0.08, 0.14); },
-    home: () => [523, 659, 784].forEach((f, i) => tone(f, 0.14, "triangle", i * 0.09)),
-    win: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, 0.22, "triangle", i * 0.14, 0.18)),
-    six: () => { tone(880, 0.1, "triangle"); tone(1174, 0.16, "triangle", 0.09); },
+    button: () => playSfx("button-click", 0.7),
+    dice: () => playSfx("dice-roll", 1),
+    step: () => playSfx("token-move", 0.55),
+    leave: () => playSfx("token-out", 0.9),
+    capture: () => playSfx("capture", 1),
+    home: () => playSfx("home-reach", 0.9),
+    win: () => playSfx("win", 1),
+    lose: () => playSfx("lose", 0.9),
+    six: () => playSfx("safe-star", 0.8),
+    safe: () => playSfx("safe-star", 0.8),
+    turn: () => playSfx("turn-change", 0.45),
+    ladder: () => playSfx("ladder-climb", 0.9),
+    snake: () => playSfx("snake-bite", 0.95),
   };
 
   const addCoins = useCallback((n: number) => {
@@ -264,15 +289,15 @@ export default function LudoRidge() {
       tokens: new Array(q ? 2 : 4).fill(-1), rank: 0,
     }));
     busyRef.current = false;
-    setGame({ players, turn: 0, dice: 6, phase: "roll", msg: `${players[0].name} — roll the dice!`, six: 0, movable: [], rolling: false, blast: null });
+    setGame({ players, turn: 0, dice: 6, phase: "roll", msg: players[0].name, six: 0, movable: [], rolling: false, blast: null });
     setPaused(false); setScreen("play"); setTimer(30);
   }, [setGame]);
 
   const nextTurn = useCallback((g: Game) => {
     let t = g.turn;
     do { t = (t + 1) % g.players.length; } while (g.players[t].rank > 0);
-    g.turn = t; g.six = 0; g.phase = "roll"; g.movable = [];
-    g.msg = `${g.players[t].name} — roll the dice!`;
+    g.turn = t; g.six = 0; g.phase = "roll"; g.movable = []; sfx.turn();
+    g.msg = g.players[t].name;
   }, []);
 
   const doMove = useCallback(async (ti: number) => {
@@ -283,7 +308,7 @@ export default function LudoRidge() {
     patch((x) => { x.phase = "anim"; x.movable = []; });
     let captured = false;
     if (pl.tokens[ti] < 0) {
-      patch((x) => { x.players[pi].tokens[ti] = 0; x.msg = `${pl.name} token out!`; });
+      patch((x) => { x.players[pi].tokens[ti] = 0; x.msg = pl.name; });
       sfx.leave(); await sleep(fastRef.current ? 60 : 420);
     } else {
       for (let s = 0; s < dice; s++) {
@@ -294,19 +319,20 @@ export default function LudoRidge() {
     const np = pl.tokens[ti];
     if (np <= 50) {
       const abs = absOf(pl.color, np);
+      if (SAFE.has(abs)) sfx.safe();
       if (!SAFE.has(abs)) {
         const victims: [number, number][] = [];
         g.players.forEach((op, i) => { if (i !== pi) op.tokens.forEach((p, t2) => { if (p >= 0 && p <= 50 && absOf(op.color, p) === abs) victims.push([i, t2]); }); });
         if (victims.length) {
           captured = true;
-          patch((x) => { x.blast = TRACK[abs].join(","); x.msg = `${pl.name} captured! 💥`; });
+          patch((x) => { x.blast = TRACK[abs].join(","); x.msg = pl.name; });
           sfx.capture(); await sleep(fastRef.current ? 80 : 550);
           patch((x) => { victims.forEach(([i, t2]) => { x.players[i].tokens[t2] = -1; }); x.blast = null; });
         }
       }
     }
     let extra = dice === 6 || captured;
-    if (np === 56) { extra = true; sfx.home(); patch((x) => { x.msg = `${pl.name} token HOME! 🏠`; }); await sleep(fastRef.current ? 60 : 450); }
+    if (np === 56) { extra = true; sfx.home(); patch((x) => { x.msg = pl.name; }); await sleep(fastRef.current ? 60 : 450); }
     /* rank / finish */
     if (pl.tokens.every((p) => p === 56) && !pl.rank) {
       const rank = g.players.filter((p) => p.rank > 0).length + 1;
@@ -315,16 +341,17 @@ export default function LudoRidge() {
     const remaining = g.players.filter((p) => !p.rank);
     if (remaining.length <= 1) {
       if (remaining.length === 1) patch((x) => { x.players[g.players.indexOf(remaining[0])].rank = g.players.length; });
-      patch((x) => { x.phase = "over"; x.msg = "Game over!"; });
+      patch((x) => { x.phase = "over"; x.msg = [...x.players].sort((a,b)=>(a.rank||99)-(b.rank||99))[0].name; });
       const winner = g.players.find((p) => p.rank === 1);
       addCoins(winner && winner.kind === "human" ? 500 : 50);
-      sfx.win(); busyRef.current = false;
+      if (winner && winner.kind !== "human" && g.players.some((p) => p.kind === "human")) sfx.lose(); else sfx.win();
+      busyRef.current = false;
       await sleep(fastRef.current ? 100 : 900);
       setScreen("winner"); return;
     }
     if (pl.rank) extra = false;
     patch((x) => {
-      if (extra) { x.phase = "roll"; x.msg = `${pl.name} — extra turn! 🎲`; }
+      if (extra) { x.phase = "roll"; x.msg = pl.name; }
       else nextTurn(x);
     });
     setTimer(30); busyRef.current = false;
@@ -334,7 +361,7 @@ export default function LudoRidge() {
     const g = gameRef.current; if (!g || busyRef.current || g.phase !== "roll") return;
     busyRef.current = true;
     const pi = g.turn, pl = g.players[pi];
-    patch((x) => { x.rolling = true; x.msg = `${pl.name} rolling…`; });
+    patch((x) => { x.rolling = true; x.msg = pl.name; });
     sfx.dice();
     const t0 = Date.now();
     while (Date.now() - t0 < (fastRef.current ? 60 : 620)) {
@@ -345,18 +372,18 @@ export default function LudoRidge() {
     patch((x) => { x.dice = dice; x.rolling = false; });
     if (dice === 6) { sfx.six(); patch((x) => { x.six += 1; }); } else patch((x) => { x.six = 0; });
     if (g.six >= 3) {
-      patch((x) => { x.msg = `Three 6s! ${pl.name} turn skipped 😅`; });
+      patch((x) => { x.msg = pl.name; });
       await sleep(fastRef.current ? 80 : 900);
       patch((x) => nextTurn(x)); setTimer(30); busyRef.current = false; return;
     }
     const moves = legalMoves(g, pi, dice);
     if (!moves.length) {
-      patch((x) => { x.msg = dice === 6 ? `${pl.name} rolled 6 — no move!` : `${pl.name} rolled ${dice} — no move`; });
+      patch((x) => { x.msg = pl.name; });
       await sleep(fastRef.current ? 80 : 850);
-      patch((x) => { if (dice === 6) { x.phase = "roll"; x.msg = `${pl.name} — roll again!`; } else nextTurn(x); });
+      patch((x) => { if (dice === 6) { x.phase = "roll"; x.msg = pl.name; } else nextTurn(x); });
       setTimer(30); busyRef.current = false; return;
     }
-    patch((x) => { x.phase = "move"; x.movable = moves; x.msg = `${pl.name} rolled ${dice} — choose a token`; });
+    patch((x) => { x.phase = "move"; x.movable = moves; x.msg = pl.name; });
     setTimer(30); busyRef.current = false;
     if (pl.kind === "bot") {
       await sleep(fastRef.current ? 60 : 650);
@@ -380,19 +407,19 @@ export default function LudoRidge() {
       kind: allBots || (m !== "friends" && i > 0) ? "bot" : "human",
     }));
     sBusyRef.current = false;
-    setSGame({ players, turn: 0, dice: 6, phase: "roll", msg: `${players[0].name} — roll the dice!`, rolling: false });
+    setSGame({ players, turn: 0, dice: 6, phase: "roll", msg: players[0].name, rolling: false });
     setSnakeScreen("play"); setScreen("snakes");
   }, [setSGame]);
   const snakeNext = (g: SnakeGame) => {
     let t = g.turn;
     do { t = (t + 1) % g.players.length; } while (g.players[t].rank > 0);
-    g.turn = t; g.phase = "roll"; g.msg = `${g.players[t].name} — roll the dice!`;
+    g.turn = t; g.phase = "roll"; g.msg = g.players[t].name; sfx.turn();
   };
   const snakeRoll = useCallback(async () => {
     const g = sGameRef.current; if (!g || sBusyRef.current || g.phase !== "roll") return;
     sBusyRef.current = true;
     const pi = g.turn, pl = g.players[pi];
-    patchSnake((x) => { x.rolling = true; x.phase = "anim"; x.msg = `${pl.name} rolling…`; });
+    patchSnake((x) => { x.rolling = true; x.phase = "anim"; x.msg = pl.name; });
     sfx.dice();
     const t0 = Date.now();
     while (Date.now() - t0 < (fastRef.current ? 50 : 600)) {
@@ -403,9 +430,9 @@ export default function LudoRidge() {
     patchSnake((x) => { x.dice = dice; x.rolling = false; });
     if (dice === 6) sfx.six();
     if (pl.pos + dice > 100) {
-      patchSnake((x) => { x.msg = `${pl.name} rolled ${dice} — exact 100 chahiye!`; });
+      patchSnake((x) => { x.msg = pl.name; });
       await sleep(fastRef.current ? 60 : 850);
-      patchSnake((x) => { if (dice === 6) { x.phase = "roll"; x.msg = `${pl.name} — extra turn!`; } else snakeNext(x); });
+      patchSnake((x) => { if (dice === 6) { x.phase = "roll"; x.msg = pl.name; } else snakeNext(x); });
       sBusyRef.current = false; return;
     }
     for (let s = 0; s < dice; s++) {
@@ -414,26 +441,26 @@ export default function LudoRidge() {
     }
     let landed = pl.pos;
     if (LADDERS[landed]) {
-      patchSnake((x) => { x.msg = `Ladder! ${landed} to ${LADDERS[landed]}`; });
-      sfx.home(); await sleep(fastRef.current ? 60 : 650);
+      patchSnake((x) => { x.msg = pl.name; });
+      sfx.ladder(); await sleep(fastRef.current ? 60 : 650);
       patchSnake((x) => { x.players[pi].pos = LADDERS[landed]; });
       landed = pl.pos;
     } else if (SNAKES[landed]) {
-      patchSnake((x) => { x.msg = `Snake! ${landed} to ${SNAKES[landed]} 🐍`; });
-      sfx.capture(); await sleep(fastRef.current ? 60 : 650);
+      patchSnake((x) => { x.msg = pl.name; });
+      sfx.snake(); await sleep(fastRef.current ? 60 : 650);
       patchSnake((x) => { x.players[pi].pos = SNAKES[landed]; });
       landed = pl.pos;
     }
     if (landed === 100 && !pl.rank) {
       const rank = g.players.filter((p) => p.rank > 0).length + 1;
-      patchSnake((x) => { x.players[pi].rank = rank; x.msg = `${pl.name} reached 100! 🏆`; });
+      patchSnake((x) => { x.players[pi].rank = rank; x.msg = pl.name; });
       sfx.win();
       await sleep(fastRef.current ? 60 : 700);
     }
     const remaining = g.players.filter((p) => !p.rank);
     if (remaining.length <= 1) {
       if (remaining.length === 1) patchSnake((x) => { x.players[g.players.indexOf(remaining[0])].rank = g.players.length; });
-      patchSnake((x) => { x.phase = "over"; x.msg = "Race over!"; });
+      patchSnake((x) => { x.phase = "over"; x.msg = [...x.players].sort((a,b)=>(a.rank||99)-(b.rank||99))[0].name; });
       const winner = g.players.find((p) => p.rank === 1);
       addCoins(winner && winner.kind === "human" ? 500 : 50);
       sBusyRef.current = false;
@@ -441,7 +468,7 @@ export default function LudoRidge() {
       setSnakeScreen("winner"); return;
     }
     patchSnake((x) => {
-      if (dice === 6 && !pl.rank) { x.phase = "roll"; x.msg = `${pl.name} rolled 6 • Extra turn!`; }
+      if (dice === 6 && !pl.rank) { x.phase = "roll"; x.msg = pl.name; }
       else snakeNext(x);
     });
     sBusyRef.current = false;
@@ -460,15 +487,15 @@ export default function LudoRidge() {
     const me: Member = { id: myId(), name: myName.trim() || "Player", seat: 0 };
     sOnlineRef.current = { role, code, myId: me.id, mqtt, members: role === "host" ? [me] : [], started: false };
     setSMembers(role === "host" ? [me] : []); setSSeat(0); setSStatus("Connecting…");
-    mqtt.onFail = () => setSStatus("Connection failed — internet check karo.");
+    mqtt.onFail = () => setSStatus("Connection failed");
     mqtt.onOpen = () => {
       mqtt.subscribe(`playridge/snakes/${code}/msg`);
-      setSStatus(role === "host" ? "Room ready — doston ko code bhejo!" : "Room join ho raha hai…");
+      setSStatus(role === "host" ? "Room ready" : "Joining…");
       if (role === "guest") {
         const sendJoin = () => mqtt.publish(`playridge/snakes/${code}/msg`, JSON.stringify({ type: "join", id: me.id, name: me.name }));
         sendJoin();
         let tries = 0;
-        const iv = setInterval(() => { tries++; if (sOnlineRef.current?.members.length || tries > 6) { clearInterval(iv); if (tries > 6 && !sOnlineRef.current?.members.length) setSStatus("Room nahi mila — code check karo."); return; } sendJoin(); }, 2500);
+        const iv = setInterval(() => { tries++; if (sOnlineRef.current?.members.length || tries > 6) { clearInterval(iv); if (tries > 6 && !sOnlineRef.current?.members.length) setSStatus("Room not found"); return; } sendJoin(); }, 2500);
       }
     };
     mqtt.onMsg = (_t, payload) => {
@@ -478,7 +505,7 @@ export default function LudoRidge() {
         if (m.type === "join") {
           const ex = on.members.find((x) => x.id === m.id);
           if (ex) { on.mqtt.publish(`playridge/snakes/${code}/msg`, JSON.stringify({ type: "welcome", to: m.id, seat: ex.seat, members: on.members, game: on.started ? sGameRef.current : null })); return; }
-          if (on.started || on.members.length >= sCount) { on.mqtt.publish(`playridge/snakes/${code}/msg`, JSON.stringify({ type: "error", to: m.id, msg: on.started ? "Game already started hai." : "Room full hai." })); return; }
+          if (on.started || on.members.length >= sCount) { on.mqtt.publish(`playridge/snakes/${code}/msg`, JSON.stringify({ type: "error", to: m.id, msg: on.started ? "Game already started" : "Room full" })); return; }
           const mem: Member = { id: m.id, name: String(m.name || "Player").slice(0, 14), seat: on.members.length };
           on.members = [...on.members, mem]; setSMembers(on.members); sfx.home();
           on.mqtt.publish(`playridge/snakes/${code}/msg`, JSON.stringify({ type: "welcome", to: m.id, seat: mem.seat, members: on.members, game: null }));
@@ -490,7 +517,7 @@ export default function LudoRidge() {
         }
       } else {
         if (m.type === "welcome" && m.to === on.myId) {
-          on.members = m.members; setSMembers(m.members); setSSeat(m.seat); setSStatus("Room join ho gaya! Host ke start ka wait karo.");
+          on.members = m.members; setSMembers(m.members); setSSeat(m.seat); setSStatus("Joined");
           if (m.game) { on.started = true; setSGame(m.game); setSnakeScreen("play"); }
         } else if (m.type === "lobby") { on.members = m.members; setSMembers(m.members); }
         else if (m.type === "error" && m.to === on.myId) setSStatus(m.msg);
@@ -511,10 +538,10 @@ export default function LudoRidge() {
   };
   const startSnakeOnline = () => {
     const on = sOnlineRef.current; if (!on || on.role !== "host" || on.members.length < 2) return;
-    const names = on.members.map((mem, i) => i === 0 ? `${mem.name} (You)` : mem.name);
+    const names = on.members.map((mem) => mem.name);
     const cols = colorsFor(on.members.length);
     const players: SnakePlayer[] = on.members.map((mem, i) => ({ color: cols[i], name: names[i], kind: "human", pos: 0, rank: 0 }));
-    const g: SnakeGame = { players, turn: 0, dice: 6, phase: "roll", msg: `${players[0].name} — roll the dice!`, rolling: false };
+    const g: SnakeGame = { players, turn: 0, dice: 6, phase: "roll", msg: players[0].name, rolling: false };
     on.started = true; sBusyRef.current = false;
     const seats: Record<string, number> = {}; on.members.forEach((mem, i) => { seats[mem.id] = i; });
     setSSeat(0); setSGame(g); setSnakeScreen("play");
@@ -583,17 +610,17 @@ export default function LudoRidge() {
     setMembers(role === "host" ? [me] : []);
     setMySeat(0);
     setOnlineStatus("Connecting…");
-    mqtt.onFail = () => setOnlineStatus("Connection failed — internet check karke phir try karo.");
+    mqtt.onFail = () => setOnlineStatus("Connection failed");
     mqtt.onOpen = () => {
       mqtt.subscribe(`playridge/ludo/${code}/msg`);
-      setOnlineStatus(role === "host" ? "Room ready — doston ko code bhejo!" : "Room join ho raha hai…");
+      setOnlineStatus(role === "host" ? "Room ready" : "Joining…");
       if (role === "guest") {
         const sendJoin = () => mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "join", id: me.id, name: me.name }));
         sendJoin();
         let tries = 0;
         const iv = setInterval(() => {
           tries++;
-          if (onlineRef.current?.members.length || tries > 6) { clearInterval(iv); if (tries > 6 && !onlineRef.current?.members.length) setOnlineStatus("Room nahi mila — code check karo, host room mein hona chahiye."); return; }
+          if (onlineRef.current?.members.length || tries > 6) { clearInterval(iv); if (tries > 6 && !onlineRef.current?.members.length) setOnlineStatus("Room not found"); return; }
           sendJoin();
         }, 2500);
       }
@@ -608,8 +635,8 @@ export default function LudoRidge() {
             on.mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "welcome", to: m.id, seat: existing.seat, members: on.members, game: on.started ? gameRef.current : null }));
             return;
           }
-          if (on.started) { on.mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "error", to: m.id, msg: "Game already started hai." })); return; }
-          if (on.members.length >= count) { on.mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "error", to: m.id, msg: "Room full hai." })); return; }
+          if (on.started) { on.mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "error", to: m.id, msg: "Game already started" })); return; }
+          if (on.members.length >= count) { on.mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "error", to: m.id, msg: "Room full" })); return; }
           const member: Member = { id: m.id, name: String(m.name || "Player").slice(0, 14), seat: on.members.length };
           on.members = [...on.members, member]; setMembers(on.members);
           sfx.home();
@@ -625,7 +652,7 @@ export default function LudoRidge() {
           const g = gameRef.current;
           const seat = on.members.find((x) => x.id === m.from)?.seat;
           if (on.started && g && seat !== undefined && g.players[seat]) {
-            patch((x) => { x.players[seat].kind = "bot"; x.players[seat].name += " (left)"; x.msg = `${x.players[seat].name} — computer khelega`; });
+            patch((x) => { x.players[seat].kind = "bot"; x.players[seat].name += " (left)"; x.msg = `${x.players[seat].name}`; });
           } else {
             on.members = on.members.filter((x) => x.id !== m.from).map((x, i) => ({ ...x, seat: i }));
             setMembers(on.members); publishLobby();
@@ -634,7 +661,7 @@ export default function LudoRidge() {
       } else {
         if (m.type === "welcome" && m.to === on.myId) {
           on.members = m.members; setMembers(m.members); setMySeat(m.seat);
-          setOnlineStatus("Room join ho gaya! Host ke start ka wait karo.");
+          setOnlineStatus("Joined");
           if (m.game) { on.started = true; setGame(m.game); setScreen(m.game.phase === "over" ? "winner" : "play"); }
         } else if (m.type === "lobby") {
           on.members = m.members; setMembers(m.members);
@@ -670,10 +697,10 @@ export default function LudoRidge() {
     const on = onlineRef.current; if (!on || on.role !== "host" || on.members.length < 2) return;
     const cols = colorsFor(on.members.length);
     const players: Player[] = on.members.map((mem, i) => ({
-      color: cols[i], name: i === 0 ? `${mem.name} (You)` : mem.name, kind: "human" as const,
+      color: cols[i], name: mem.name, kind: "human" as const,
       tokens: new Array(4).fill(-1), rank: 0,
     }));
-    const g: Game = { players, turn: 0, dice: 6, phase: "roll", msg: `${players[0].name} — roll the dice!`, six: 0, movable: [], rolling: false, blast: null };
+    const g: Game = { players, turn: 0, dice: 6, phase: "roll", msg: players[0].name, six: 0, movable: [], rolling: false, blast: null };
     on.started = true; busyRef.current = false;
     const seats: Record<string, number> = {};
     on.members.forEach((mem, i) => { seats[mem.id] = i; });
@@ -736,12 +763,14 @@ export default function LudoRidge() {
         {flat.map((f) => {
           const pl = game.players[f.pi];
           const movable = game.phase === "move" && f.pi === game.turn && game.movable.includes(f.ti) && cur.kind === "human" && (!onlineRef.current || game.turn === mySeat);
-          const off = f.total > 1 ? [(f.slot % 2 - 0.5) * 2.6, (Math.floor(f.slot / 2) - 0.5) * 2.6] : [0, 0];
-          const size = f.total > 1 ? 4.4 : 5.6;
+          const off = f.total > 1 ? [(f.slot % 2 - 0.5) * 3.4, (Math.floor(f.slot / 2) - 0.5) * 3.4] : [0, 0];
+          const size = f.total > 1 ? 6.9 : pl.tokens[f.ti] < 0 ? 7.6 : 8.9;
+          const tx = Math.min(96, Math.max(4, (f.c / 15) * 100 + off[0]));
+          const ty = Math.min(97, Math.max(3, (f.r / 15) * 100 + off[1]));
           return (
             <button key={`${f.pi}-${f.ti}`} aria-label={`${pl.name} token ${f.ti + 1}`}
               className={"lr-token" + (movable ? " movable" : "")}
-              style={{ left: `calc(${(f.c / 15) * 100}% + ${off[0]}%)`, top: `calc(${(f.r / 15) * 100}% + ${off[1]}%)`, width: `${size}%`, zIndex: movable ? 30 : 10 + f.slot }}
+              style={{ ["--x" as string]: tx, ["--y" as string]: ty, ["--lift" as string]: ty < 9 ? "58%" : "84%", width: `${size}cqw`, zIndex: movable ? 30 : 10 + f.slot }}
               onClick={() => { if (movable) { sfx.button(); if (onlineRef.current?.role === "guest") onlineRef.current.mqtt.publish(`playridge/ludo/${onlineRef.current.code}/msg`, JSON.stringify({ type: "action", from: onlineRef.current.myId, kind: "move", ti: f.ti })); else doMove(f.ti); } }}>
               <img src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}${pl.tokens[f.ti] === 56 ? "-crown" : ""}.webp`} alt="" draggable={false} />
             </button>
@@ -766,12 +795,12 @@ export default function LudoRidge() {
         {active && pl.kind === "human" && (
           <svg className="lr-ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" className="ring-bg" /><circle cx="18" cy="18" r="15" className="ring-fg" style={{ strokeDashoffset: 94 * (1 - timer / 30), stroke: timer <= 8 ? "#ff405c" : "#a3e635" }} /></svg>
         )}
-        {active ? (
+        <span className="lr-diceslot">{active ? (
           <button className={"lr-carddice" + (game.rolling ? " rolling" : "") + (game.phase === "roll" && pl.kind === "human" && (!onlineRef.current || game.turn === mySeat) ? " ready" : "")}
             aria-label="Roll dice" onClick={rollAction}>{diceFace(game.dice)}</button>
         ) : (
           <img className="lr-ptoken" src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}.webp`} alt="" />
-        )}
+        )}</span>
       </div>
     );
   };
@@ -809,14 +838,14 @@ export default function LudoRidge() {
         <img className="lr-avatar" src={`/ludo/avatar-${/priya|meera/i.test(pl.name) ? "girl" : "boy"}.webp`} alt="" />
         <div className="lr-pinfo">
           <b>{pl.name}{pl.rank ? ` · #${pl.rank}` : ""}</b>
-          <small>{active ? `At ${pl.pos} • TURN` : `At ${pl.pos}`}</small>
+          <small>{`At ${pl.pos}`}</small>
         </div>
-        {active ? (
+        <span className="lr-diceslot">{active ? (
           <button className={"lr-carddice" + (sGame.rolling ? " rolling" : "") + (canRoll ? " ready" : "")} aria-label="Roll dice"
             onClick={() => { if (!canRoll) return; if (sOnlineRef.current?.role === "guest") sOnlineRef.current.mqtt.publish(`playridge/snakes/${sOnlineRef.current.code}/msg`, JSON.stringify({ type: "action", from: sOnlineRef.current.myId, kind: "roll" })); else snakeRoll(); }}>{diceFace(sGame.dice)}</button>
         ) : (
           <img className="lr-ptoken" src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}.webp`} alt="" />
-        )}
+        )}</span>
       </div>
     );
   };
@@ -909,7 +938,7 @@ export default function LudoRidge() {
                 <input value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} placeholder="ROOM CODE" maxLength={6} aria-label="Room code" />
                 <button className="lr-joinbtn" onClick={joinRoom}>Join</button>
               </div>
-              <p className="lr-note">Dost alag phone se yahi code daal ke join karega. Host room khula rakhe.</p>
+              
             </>) : (
               <button className="lr-bigbtn" onClick={() => { sfx.button(); startGame(mode, count, quick); }}>▶ Start Game</button>
             )}
@@ -943,10 +972,10 @@ export default function LudoRidge() {
             </div>
             {onlineRef.current?.role === "host" ? (
               <button className="lr-bigbtn" disabled={members.length < 2} onClick={() => { sfx.button(); startOnlineGame(); }}>
-                {members.length < 2 ? "Dost ke join ka wait karo…" : `▶ Start Game (${members.length} players)`}
+                {members.length < 2 ? "Waiting…" : `▶ Start Game (${members.length} players)`}
               </button>
             ) : (
-              <p className="lr-note">Host game start karega, wait karo…</p>
+              <p className="lr-note">Waiting…</p>
             )}
             <p className="lr-note">{onlineStatus}</p>
           </div>
@@ -964,11 +993,9 @@ export default function LudoRidge() {
             {game.players.slice(0, 2).map((pl, i) => playerCard(pl, i))}
           </div>
           {renderBoard()}
-          {game.players.length > 2 && (
-            <div className="lr-cards">
-              {game.players.slice(2).map((pl, i) => playerCard(pl, i + 2))}
-            </div>
-          )}
+          <div className="lr-cards">
+            {game.players.length > 2 ? game.players.slice(2).map((pl, i) => playerCard(pl, i + 2)) : <><div className="lr-pcard lr-empty" /><div className="lr-pcard lr-empty" /></>}
+          </div>
           <div className="lr-bannerrow">
             <button className="lr-iconbtn" aria-label="Pause" onClick={() => setPaused(true)}>💬</button>
             <div className="lr-msg">{game.msg}</div>
@@ -989,7 +1016,7 @@ export default function LudoRidge() {
             <div className="lr-card" style={{ marginTop: "3dvh" }}>
               <div className="lr-snake-hero">🐍🪜</div>
               <h2 style={{ textAlign: "center", fontSize: 22 }}>SNAKES &amp; LADDERS</h2>
-              <p className="lr-note" style={{ marginTop: 0 }}>Race to 100 — seedhi chadho, saanp se bacho!</p>
+              
               <h2>Mode</h2>
               <div className="lr-seg">
                 <button className={sMode === "computer" ? "on" : ""} onClick={() => { sfx.button(); setSMode("computer"); }}>🤖 Computer</button>
@@ -1034,9 +1061,9 @@ export default function LudoRidge() {
               </div>
               {sOnlineRef.current?.role === "host" ? (
                 <button className="lr-bigbtn" disabled={sMembers.length < 2} onClick={() => { sfx.button(); startSnakeOnline(); }}>
-                  {sMembers.length < 2 ? "Dost ke join ka wait karo…" : `▶ Start Race (${sMembers.length} players)`}
+                  {sMembers.length < 2 ? "Waiting…" : `▶ Start Race (${sMembers.length} players)`}
                 </button>
-              ) : <p className="lr-note">Host race start karega, wait karo…</p>}
+               ) : <p className="lr-note">Waiting…</p>}
               <p className="lr-note">{sStatus}</p>
             </div>
           )}
@@ -1064,7 +1091,7 @@ export default function LudoRidge() {
                 {Object.entries(SNAKES).map(([from, to], idx) => {
                   const [x1, y1] = snakeXY(+from), [x2, y2] = snakeXY(to);
                   const cols = ["#ff5a5a", "#2ecc71", "#14b8c4", "#8b5cf6", "#ff8a3d"];
-                  const mx = (x1 + x2) / 2 + (idx % 2 ? 9 : -9), my = (y1 + y2) / 2;
+                  const mx = Math.min(94, Math.max(6, (x1 + x2) / 2 + (idx % 2 ? 7 : -7))), my = (y1 + y2) / 2;
                   return (<g key={from}>
                     <path d={`M ${x1} ${y1} Q ${mx} ${my} ${x2} ${y2}`} fill="none" stroke={cols[idx % 5]} strokeWidth="2.4" strokeLinecap="round" />
                     <circle cx={x1} cy={y1} r="2.7" fill={cols[idx % 5]} stroke="#fff" strokeWidth=".5" />
@@ -1073,15 +1100,16 @@ export default function LudoRidge() {
                 })}
               </svg>
               {sGame.players.map((pl, pi) => {
-                const [x, y] = pl.pos === 0 ? [9, 97] : snakeXY(pl.pos);
+                const [x, y] = pl.pos === 0 ? [5, 95] : snakeXY(pl.pos);
                 const same = sGame.players.filter((q) => q.pos === pl.pos).length;
                 const slot = sGame.players.slice(0, pi).filter((q) => q.pos === pl.pos).length;
-                const off = same > 1 ? (slot - (same - 1) / 2) * 3.4 : 0;
+                const off = same > 1 ? (slot - (same - 1) / 2) * 3.6 : 0;
+                const tx = Math.min(95, Math.max(5, x + off));
                 return <img key={pi} className="lr-snaketoken" src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}${pl.rank === 1 ? "-crown" : ""}.webp`} alt={pl.name}
-                  style={{ left: `${x + off}%`, top: `${y}%`, zIndex: 10 + pi }} />;
+                  style={{ width: same > 1 ? "6.2cqw" : "7.8cqw", ["--x" as string]: tx, ["--y" as string]: y, ["--lift" as string]: y < 12 ? "52%" : "86%", zIndex: 10 + pi }} />;
               })}
             </div>
-            {sGame.players.length > 2 && <div className="lr-cards">{sGame.players.slice(2).map((pl, i) => snakeCard(pl, i + 2))}</div>}
+            <div className="lr-cards">{sGame.players.length > 2 ? sGame.players.slice(2).map((pl, i) => snakeCard(pl, i + 2)) : <><div className="lr-pcard lr-empty" /><div className="lr-pcard lr-empty" /></>}</div>
             <div className="lr-bannerrow">
               <button className="lr-iconbtn" aria-label="Menu" onClick={() => { leaveSnakes(); setScreen("menu"); }}>💬</button>
               <div className="lr-msg">{sGame.msg}</div>
@@ -1380,4 +1408,40 @@ body:has(.lr) header,body:has(.lr) nav,body:has(.lr) footer,body:has(.lr) .botto
 .lr-pcard{box-shadow:0 10px 24px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.12)}
 .lr-token,.lr-snaketoken{filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
 @media(max-width:380px){.lr-toptitle{font-size:14px;letter-spacing:.02em}.lr-coinpill{font-size:14px;padding:3px 5px 3px 8px}.lr-carddice{width:34px;height:34px}.lr-avatar{width:28px;height:28px}.lr-pcard{gap:5px;padding:6px 7px 6px 11px}.lr-pinfo small{font-size:9.5px;letter-spacing:.01em}.lr-pinfo b{font-size:13.5px}}
+
+/* === Ludo King fix round: locked layout, no shake === */
+.lr-play{justify-content:flex-start}
+.lr-topbar{height:44px;flex:none}
+.lr-cards{height:60px;flex:none;margin:7px 0}
+.lr-pcard{height:60px;box-sizing:border-box;padding:6px 9px 6px 13px;gap:7px}
+.lr-pcard.lr-empty{visibility:hidden}
+.lr-avatar{width:36px;height:36px}
+.lr-diceslot{width:47px;height:47px;flex:none;display:flex;align-items:center;justify-content:center}
+.lr-carddice{width:47px;height:47px;border-radius:13px;border:2.5px solid #e8b93c;background:linear-gradient(145deg,#ffffff,#d7e0f2);padding:4px;box-shadow:0 6px 0 rgba(0,0,0,.35),0 10px 18px rgba(0,0,0,.45),inset 0 2px 3px #fff}
+.lr-carddice .lr-cssdice{border-radius:9px;padding:15%}
+.lr-ptoken{width:27px;height:36px}
+.lr-board,.lr-snakeboard{container-type:size;width:min(100%,540px,calc(100dvh - 274px));margin:0 auto;flex:none}
+.lr-token{left:0;top:0;transform:translate(calc(var(--x)*1cqw - 50%),calc(var(--y)*1cqh - var(--lift)));transition:transform .17s ease;will-change:transform}
+@keyframes lrPulse{from{transform:translate(calc(var(--x)*1cqw - 50%),calc(var(--y)*1cqh - var(--lift))) scale(1)}to{transform:translate(calc(var(--x)*1cqw - 50%),calc(var(--y)*1cqh - var(--lift) - 5px)) scale(1.13)}}
+.lr-snaketoken{left:0;top:0;width:7.8cqw;transform:translate(calc(var(--x)*1cqw - 50%),calc(var(--y)*1cqh - var(--lift)));transition:transform .18s ease;will-change:transform}
+.lr-bannerrow{height:56px;flex:none;margin-top:8px}
+.lr-bannerrow .lr-msg{height:52px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:0 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr-bannerrow .lr-iconbtn{width:44px;height:44px}
+.lr-toast{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);margin:0;z-index:20;white-space:nowrap}
+@media(max-width:380px){.lr-carddice{width:45px;height:45px}.lr-diceslot{width:45px;height:45px}.lr-avatar{width:33px;height:33px}.lr-cards{height:58px}.lr-pcard{height:58px}}
+@media(min-width:768px){.lr-board,.lr-snakeboard{width:min(100%,560px,calc(100dvh - 274px))}.lr-carddice{width:50px;height:50px}.lr-diceslot{width:50px;height:50px}}
+
+/* Card fit: YOUR TURN never truncates */
+.lr-pcard{padding:6px 7px 6px 10px;gap:5px}
+.lr-avatar{width:32px;height:32px}
+.lr-diceslot{width:45px;height:45px}
+.lr-carddice{width:45px;height:45px}
+.lr-pinfo small{letter-spacing:.02em}
+@media(max-width:380px){.lr-avatar{width:30px;height:30px}.lr-diceslot{width:44px;height:44px}.lr-carddice{width:44px;height:44px}.lr-pinfo b{font-size:14px}.lr-pinfo small{font-size:10px}}
+
+/* Card fit final */
+.lr-pcard{padding:6px 6px 6px 9px;gap:4px}
+.lr-avatar{width:30px;height:30px}
+.lr-diceslot{width:43px;height:43px}
+.lr-carddice{width:43px;height:43px}
 `;

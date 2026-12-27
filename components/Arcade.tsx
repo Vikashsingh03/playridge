@@ -27,6 +27,7 @@ import {
   Clock3,
   Star,
   Check,
+  Crown,
 } from "lucide-react";
 import type { User } from "firebase/auth";
 import { cloud } from "@/lib/config";
@@ -403,7 +404,8 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
         if (e.target === ref.current) close();
       }}
     >
-      <section>
+      <section className={panel === "board" ? "lb-section" : undefined}>
+        {panel !== "board" && (
         <div className="flex justify-between items-center gap-3 mb-5">
           <h2 id="title">
             {
@@ -420,10 +422,11 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
             <X />
           </button>
         </div>
+        )}
         {panel === "account" ? (
           <Account />
         ) : panel === "board" ? (
-          <Ranks />
+          <Ranks close={close} />
         ) : panel === "daily" ? (
           <Daily />
         ) : (
@@ -671,18 +674,68 @@ function Account() {
     </>
   );
 }
-function Ranks() {
-  const { profile, board, ranks, scores } = useArcade();
-  const [rows, setRows] = useState<{ name: string; score: number }[] | null>(
-    null,
-  );
+const LB_GAMES = [
+  { id: "chappal-se-bach", name: "Slipper Dodge", icon: "👟" },
+  { id: "hostel-heist", name: "Hostel Heist", icon: "🏠" },
+  { id: "auto-rickshaw-madness", name: "Rickshaw Rush", icon: "🛺" },
+  { id: "bhoot-se-bhaag", name: "Ghost Escape", icon: "👻" },
+  { id: "blocks", name: "Blocks", icon: "🟩" },
+  { id: "fruit-slice", name: "Fruit Slice", icon: "🍎" },
+  { id: "candy-blast", name: "Candy Blast", icon: "🍬" },
+  { id: "ludo-ridge", name: "Ludo Ridge", icon: "🎲" },
+] as const;
+type LbId = (typeof LB_GAMES)[number]["id"];
+function lbLocal(id: LbId): { best: number; runs: number[] } {
+  const num = (k: string) => {
+    try { return Math.max(0, Number(localStorage.getItem(k) || 0) || 0); } catch { return 0; }
+  };
+  if (id === "blocks") {
+    const best = num("playridge:blocks-best");
+    return { best, runs: best ? [best] : [] };
+  }
+  if (id === "fruit-slice") {
+    const runs = ["easy", "classic", "turbo"]
+      .map((m) => num(`playridge.fruitSlice.best.${m}`))
+      .filter(Boolean)
+      .sort((a, b) => b - a);
+    return { best: runs[0] ?? 0, runs };
+  }
+  if (id === "candy-blast") {
+    try {
+      const p = JSON.parse(localStorage.getItem("playridge.candyBlast.progress") || "{}");
+      const runs = (Object.values(p.best ?? {}) as number[])
+        .map((v) => Math.max(0, Number(v) || 0))
+        .filter(Boolean)
+        .sort((a, b) => b - a);
+      return { best: runs[0] ?? 0, runs };
+    } catch { return { best: 0, runs: [] }; }
+  }
+  return { best: 0, runs: [] };
+}
+function Ranks({ close }: { close: () => void }) {
+  const { profile, board, scores, user } = useArcade();
+  const router = useRouter();
+  const [sel, setSel] = useState<LbId>(board.id);
+  const [rows, setRows] = useState<{ name: string; score: number }[] | null>(null);
   const [fail, setFail] = useState(false);
+  const [local] = useState(() => {
+    const out = {} as Record<LbId, { best: number; runs: number[] }>;
+    for (const g of LB_GAMES) out[g.id] = lbLocal(g.id);
+    return out;
+  });
+  const myName = (() => {
+    try { return localStorage.getItem("playridge:name") || ""; } catch { return ""; }
+  })();
+  const myPhoto = (() => {
+    try { return localStorage.getItem("playridge:photo") || ""; } catch { return ""; }
+  })();
+  const original = games.find((g) => g.id === sel);
   useEffect(() => {
-    if (!cloud) return;
+    if (!cloud || !original) return;
     const c = new AbortController();
     setRows(null);
     setFail(false);
-    fetch("/api/play?game=" + board.id, { signal: c.signal })
+    fetch("/api/play?game=" + sel, { signal: c.signal })
       .then((res) => {
         if (!res.ok) throw Error();
         return res.json();
@@ -692,51 +745,134 @@ function Ranks() {
         if (!c.signal.aborted) setFail(true);
       });
     return () => c.abort();
-  }, [board]);
+  }, [sel, original]);
+  const best = original
+    ? (profile.best[original.id] ?? 0)
+    : local[sel].best;
+  const entries: { name: string; score: number; own: boolean }[] =
+    cloud && original
+      ? (rows ?? []).map((r) => ({
+          name: r.name,
+          score: r.score,
+          own: !!user?.displayName && r.name === user.displayName.split(" ")[0],
+        }))
+      : (original ? (scores[original.id] ?? []) : local[sel].runs).map(
+          (score, i) => ({
+            name: original && !myName ? "Guest" : myName || "You",
+            score,
+            own: i === 0 && score === best,
+          }),
+        );
+  const podium = [entries[1], entries[0], entries[2]];
+  const fmt = (n: number) => n.toLocaleString("en-IN");
+  const avatar = (own: boolean, name: string) =>
+    own && myPhoto ? (
+      <img src={myPhoto} alt="" />
+    ) : cloud && original && !own ? (
+      <span className="lb-initial">{name?.[0] || "P"}</span>
+    ) : (
+      <img src="/art/avatar.webp?v=4" alt="" />
+    );
   return (
-    <>
-      <select
-        aria-label="Game"
-        value={board.id}
-        onChange={(e) => ranks(findGame(e.target.value)!)}
-      >
-        {games.map((g) => (
-          <option key={g.id} value={g.id}>
-            {g.name}
-          </option>
-        ))}
-      </select>
-      <div className="stats">
-        <Medal /> Your best <b>{profile.best[board.id] ?? "—"}</b>
+    <div className="lb">
+      <div className="lb-head">
+        <span className="lb-trophy" aria-hidden="true">🏆</span>
+        <h2 id="title" className="lb-title">Leaderboard</h2>
+        <button className="lb-close" onClick={close} aria-label="Close">
+          <X />
+        </button>
       </div>
-      {!cloud ? (
-        <>
-          <h3>Top runs on this device</h3>
-          {scores[board.id]?.length ? (
-            scores[board.id]?.map((score, i) => (
-              <div className="row" key={i}>
-                {i + 1}. Guest<b>{score}</b>
+      <div className="lb-pills" role="tablist" aria-label="Game">
+        {LB_GAMES.map((g) => (
+          <button
+            key={g.id}
+            role="tab"
+            aria-selected={sel === g.id}
+            className={"lb-pill" + (sel === g.id ? " on" : "")}
+            onClick={() => setSel(g.id)}
+          >
+            <span aria-hidden="true">{g.icon}</span>
+            {g.name}
+          </button>
+        ))}
+      </div>
+      <div className="lb-podium">
+        {podium.map((e, i) => {
+          const rank = [2, 1, 3][i];
+          return (
+            <div key={rank} className={"lb-pod lb-pod-" + rank}>
+              <Crown
+                className="lb-crown"
+                fill={rank === 1 ? "#ffd23f" : rank === 2 ? "#dbe4ff" : "#f0a35e"}
+                color={rank === 1 ? "#b45309" : rank === 2 ? "#8fa3d9" : "#9a4a12"}
+              />
+              <span className="lb-ava">{e ? avatar(e.own, e.name) : <span className="lb-initial">–</span>}</span>
+              <div className="lb-cylinder">
+                <b className="lb-ranknum">{rank}</b>
+                <span className="lb-podname">{e ? e.name : "—"}</span>
+                <span className="lb-podscore">
+                  <Star fill="#ffd23f" color="#ffd23f" /> {e ? fmt(e.score) : "—"}
+                </span>
               </div>
-            ))
-          ) : (
-            <p>Finish a round to record your first score.</p>
-          )}
-        </>
-      ) : fail ? (
-        <p>Rankings unavailable. Reopen to try again.</p>
-      ) : rows === null ? (
-        <p>Loading…</p>
-      ) : rows.length ? (
-        rows.map((r, i) => (
-          <div key={i} className="row">
-            {i + 1}. {r.name}
-            <b>{r.score}</b>
-          </div>
-        ))
-      ) : (
-        <p>No ranked runs yet. Sign in and set the first score!</p>
-      )}
-    </>
+            </div>
+          );
+        })}
+      </div>
+      <div className="lb-best">
+        <span className="lb-medal" aria-hidden="true">🏅</span>
+        <span>Your Best</span>
+        <i />
+        <b><Star fill="#ffd23f" color="#b45309" /> {best ? fmt(best) : "—"}</b>
+      </div>
+      <div className="lb-rows">
+        {cloud && original && fail ? (
+          <p className="lb-empty">Rankings unavailable. Reopen to try again.</p>
+        ) : cloud && original && rows === null ? (
+          <p className="lb-empty">Loading…</p>
+        ) : entries.length > 3 ? (
+          entries.slice(3).map((e, i) => (
+            <div key={i} className={"lb-row" + (e.own ? " own" : "")}>
+              <b className="lb-rowrank">{i + 4}</b>
+              <span className="lb-rowava">{avatar(e.own, e.name)}</span>
+              <span className="lb-rowname">{e.name}</span>
+              <i />
+              <b className="lb-rowscore">
+                <Star fill="#ffd23f" color="#ffd23f" /> {fmt(e.score)}
+              </b>
+            </div>
+          ))
+        ) : entries.length ? (
+          <p className="lb-empty">Top runs on this device</p>
+        ) : (
+          <p className="lb-empty">Finish a round to record your first score.</p>
+        )}
+      </div>
+      <div className="lb-bottom">
+        <button
+          className="lb-navbtn"
+          aria-label="Home"
+          onClick={() => { close(); router.push("/"); }}
+        >
+          <House />
+        </button>
+        <span className="lb-bottomcrown" aria-hidden="true">
+          <Crown fill="#ffd23f" color="#b45309" />
+        </span>
+        <button
+          className="lb-navbtn"
+          aria-label="Rankings"
+          onClick={() =>
+            document.querySelector(".lb-rows")?.scrollIntoView({ behavior: "smooth" })
+          }
+        >
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
+            <rect x="4" y="12" width="4" height="8" rx="1" />
+            <rect x="10" y="7" width="4" height="13" rx="1" />
+            <rect x="16" y="3" width="4" height="17" rx="1" />
+          </svg>
+        </button>
+      </div>
+    </div>
   );
 }
 export function Timer() {

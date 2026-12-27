@@ -1670,3 +1670,57 @@ dialog{margin-top:18px!important;animation:popslide .38s cubic-bezier(.2,.9,.3,1
 
 /* Game loading: full screen premium */
 .loading-screen{position:fixed;inset:0;z-index:999;width:100vw;height:100dvh;min-height:0;background:radial-gradient(800px 520px at 85% -10%,#7c3aed55,transparent 60%),linear-gradient(160deg,#141c44,#0b1026 60%);color:#fff}
+
+/* Premium Leaderboard (GPT reference) */
+dialog:has(.lb){width:min(94vw,460px)!important;max-width:460px!important;max-height:96dvh;padding:0!important;overflow:hidden!important;background:radial-gradient(560px 380px at 50% -6%,#3b1478,#0b1026 62%)!important;border:2px solid #7c3aed!important}
+dialog section.lb-section{padding:14px 14px 12px}
+.lb{display:flex;flex-direction:column;gap:10px;max-height:calc(96dvh - 26px)}
+.lb-head{display:flex;align-items:center;gap:8px}
+.lb-trophy{font-size:38px;line-height:1;filter:drop-shadow(0 4px 10px #ffd23f88)}
+.lb-title{flex:1;margin:0;font-family:var(--display);font-size:clamp(26px,8vw,38px);letter-spacing:.02em;text-transform:uppercase;background:linear-gradient(180deg,#fff3b0,#ffd23f 55%,#f59e0b);-webkit-background-clip:text;background-clip:text;color:transparent!important;filter:drop-shadow(0 3px 0 #92400e66)}
+.lb-close{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#1b1145;color:#fff;border:2px solid #a855f7;box-shadow:0 0 16px #7c3aed88;cursor:pointer}
+.lb-pills{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.lb-pill{display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 1px 6px;border-radius:12px;background:linear-gradient(180deg,#1c2450,#121a3d);border:1px solid #ffffff2a;color:#eef1ff;font:700 8.5px/1.15 "Outfit Variable",sans-serif;cursor:pointer;text-align:center}
+.lb-pill span{font-size:17px;line-height:1}
+.lb-pill.on{background:linear-gradient(180deg,#d9f99d,#a3e635);color:#16240a;border-color:#d9f99d;box-shadow:0 0 18px #a3e63599}
+.lb-podium{display:grid;grid-template-columns:1fr 1.18fr 1fr;align-items:end;gap:5px;padding-top:2px}
+.lb-pod{display:flex;flex-direction:column;align-items:center;min-width:0}
+.lb-crown{width:26px;height:26px;margin-bottom:-7px;z-index:2;filter:drop-shadow(0 2px 5px #0009)}
+.lb-pod-1 .lb-crown{width:34px;height:34px}
+.lb-ava{width:54px;height:54px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#26306b;border:3px solid #c7d2fe;z-index:1;box-shadow:0 6px 16px #000a}
+.lb-pod-1 .lb-ava{width:68px;height:68px;border-color:#ffd23f;box-shadow:0 0 26px #ffd23f99}
+.lb-pod-3 .lb-ava{border-color:#f0a35e}
+.lb-ava img{width:100%;height:100%;object-fit:cover}
+.lb-initial{font:800 22px var(--display);color:#fff}
+.lb-cylinder{width:100%;margin-top:-14px;padding:20px 4px 9px;border-radius:14px 14px 10px 10px;text-align:center;display:flex;flex-direction:column;gap:1px;box-shadow:inset 0 8px 14px #ffffff33,inset 0 -12px 18px #00000055,0 12px 24px #000a}
+.lb-pod-1 .lb-cylinder{background:linear-gradient(180deg,#ffe27a,#f5b921 55%,#b45309);min-height:104px}
+.lb-pod-2 .lb-cylinder{background:linear-gradient(180deg,#aebcf5,#5b6bb8 55%,#2c3568);min-height:86px}
+.lb-pod-3 .lb-cylinder{background:linear-gradient(180deg,#e8a06a,#b45f33 55%,#6e2f16);min-height:78px}
+.lb-ranknum{font-family:var(--display);font-size:30px;line-height:1;color:#fff;text-shadow:0 2px 0 #0006}
+.lb-pod-1 .lb-ranknum{font-size:38px;color:#fff7d6}
+.lb-podname{font-weight:800;font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-podscore{display:inline-flex;justify-content:center;align-items:center;gap:3px;font-weight:900;font-size:14px;color:#ffe27a}
+.lb-podscore svg{width:15px;height:15px}
+.lb-best{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:16px;background:linear-gradient(90deg,#65a30d,#a3e635 55%,#84cc16);color:#16240a;box-shadow:0 0 22px #a3e63566,inset 0 2px 0 #ffffff88;font-weight:900;font-size:19px}
+.lb-medal{font-size:30px;line-height:1}
+.lb-best i{flex:1;border-left:2px solid #16240a33;height:26px}
+.lb-best b{display:inline-flex;align-items:center;gap:5px;font-size:24px;color:#713f12}
+.lb-best b svg{width:22px;height:22px}
+.lb-rows{display:flex;flex-direction:column;gap:7px;overflow-y:auto;min-height:0;padding-right:2px}
+.lb-row{display:flex;align-items:center;gap:10px;padding:7px 13px;border-radius:15px;background:linear-gradient(90deg,#1a2150,#141c44);border:1px solid #ffffff22;color:#fff}
+.lb-row.own{background:linear-gradient(90deg,#365314,#1a2e05);border-color:#a3e635;box-shadow:0 0 16px #a3e63555}
+.lb-rowrank{font-family:var(--display);font-size:20px;width:24px;text-align:center}
+.lb-rowava{width:38px;height:38px;border-radius:50%;overflow:hidden;display:grid;place-items:center;background:#26306b;border:2px solid #7c3aed;flex:none}
+.lb-rowava img{width:100%;height:100%;object-fit:cover}
+.lb-rowname{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-row i{flex:1;border-left:1px solid #ffffff2a;height:24px}
+.lb-rowscore{display:inline-flex;align-items:center;gap:4px;color:#ffd23f;font-size:18px}
+.lb-rowscore svg{width:17px;height:17px}
+.lb-empty{margin:2px 0;text-align:center;color:#b9c1e6;font-weight:700;font-size:14px}
+.lb-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:2px}
+.lb-navbtn{width:74px;height:46px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(180deg,#8b5cf6,#6d28d9);color:#fff;border:1px solid #c4b5fd88;box-shadow:0 8px 20px #7c3aed66;cursor:pointer}
+.lb-bottomcrown{flex:1;display:flex;align-items:center;gap:8px;color:#ffd23f}
+.lb-bottomcrown:before,.lb-bottomcrown:after{content:"";flex:1;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#ffd23f)}
+.lb-bottomcrown:after{background:linear-gradient(90deg,#ffd23f,transparent)}
+.lb-bottomcrown svg{width:34px;height:34px;filter:drop-shadow(0 0 10px #ffd23f88)}
+@media(max-height:700px){.lb-trophy{font-size:30px}.lb-pod-1 .lb-cylinder{min-height:88px}.lb-pod-2 .lb-cylinder{min-height:74px}.lb-pod-3 .lb-cylinder{min-height:68px}.lb-ava{width:46px;height:46px}.lb-pod-1 .lb-ava{width:58px;height:58px}}

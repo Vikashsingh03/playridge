@@ -770,7 +770,7 @@ function floorTexture() {
     g.fillRect(0, i * 32, 24, 32); g.fillRect(1000, i * 32, 24, 32);
   }
   const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
 function platformTexture() {
@@ -840,7 +840,7 @@ type PickView = { x: number; z: number; kind: PickupKind; active: boolean };
 class Scene3D {
   renderer: THREE.WebGLRenderer; scene = new THREE.Scene(); camera: THREE.PerspectiveCamera;
   karts: KartMesh[] = []; pickups: { group: THREE.Group; holder: THREE.Group; ring: THREE.Mesh; kind: string }[] = [];
-  projPool: { group: THREE.Group; bullet: THREE.Mesh; rocket: THREE.Group; mine: THREE.Group }[] = [];
+  projPool: { group: THREE.Group; bullet: THREE.Group; rocket: THREE.Group; mine: THREE.Group }[] = [];
   hammer = new THREE.Group(); platform: THREE.Mesh; mapTheme: "snow" | "desert" | "candy" = "snow"; themeGroups: Record<string, THREE.Group> = {}; themeTint!: THREE.Mesh; menuBackdrop!: THREE.Mesh; portalDiscs: THREE.Mesh[] = []; arenaObjects: {o:THREE.Object3D;vis:boolean}[] = []; trailMesh!: THREE.InstancedMesh; trailTArr=new Float32Array(180).fill(1); trailHead=0; trailT=0; private trailM=new THREE.Matrix4(); private trailQ=new THREE.Quaternion(); private trailE=new THREE.Euler(); private trailC=new THREE.Color();
   sun: THREE.DirectionalLight; camHeading = 0; camPos = new THREE.Vector3(250, 190, 1560);
   fov = 58; shake = 0; time = 0; mobile = false; pixelRatio = 1; viewW = 844; viewH = 390;
@@ -853,8 +853,8 @@ class Scene3D {
   constructor(container: HTMLElement) {
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 820;
     this.mobile = mobile;
-    this.renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: "high-performance" });
-    this.pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.0 : 1.75);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    this.pixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 2.0 : 2.0); /* v34 crisp full-HD mobile */
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -974,17 +974,17 @@ class Scene3D {
       snowCap.position.set(cx, hh - 95, cz); S.add(snowCap);
     }
     /* in-arena purple cliff platforms with snow tops (depth, open centre) */
-    for (const [cx, cz, sc, ry] of [[-1480,-1380,0.95,.5],[1480,-1380,0.85,-.4],[-1480,1380,0.85,-.6],[1480,1380,0.95,.45],[0,-1600,1.05,.1]] as const) {
+    for (const [cx, cz, sc, ry] of [[-1980,-1980,0.95,.5],[1980,-1980,0.85,-.4],[-1980,1980,0.85,-.6],[1980,1980,0.95,.45],[0,-2150,1.05,.1],[0,2150,1.0,-.2],[-2150,0,0.9,.3],[2150,0,0.9,-.3]] /* v34 cliffs arena ke bahar — camera ke saamne purple wedge nahi */ as const) {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(300, 0), this.mat("#5B21B6", 0.95));
       rock.scale.set(1.45 * sc, 0.52 * sc, 1.05 * sc); rock.rotation.y = ry; rock.position.set(cx, 80 * sc, cz);
       rock.castShadow = true; rock.receiveShadow = true; S.add(rock);
       const capTop = new THREE.Mesh(new THREE.SphereGeometry(300, 16, 12), this.mat("#F2F5FF", 0.95));
       capTop.scale.set(1.35 * sc, 0.3 * sc, 0.98 * sc); capTop.rotation.y = ry; capTop.position.set(cx, 205 * sc, cz); S.add(capTop);
     }
-    const grass = new THREE.Mesh(new THREE.CircleGeometry(4600, 44), this.mat("#7C7AE0", 0.95));
+    const grass = new THREE.Mesh(new THREE.CircleGeometry(4600, 44), this.mat("#B7BFF2", 0.95));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -6; grass.receiveShadow = true; S.add(grass);
     const apron = new THREE.Mesh(new THREE.PlaneGeometry(WORLD + 1900, WORLD + 1900),
-      new THREE.MeshStandardMaterial({ color: 0xa5a8f2, roughness: 0.95 }));
+      new THREE.MeshStandardMaterial({ color: 0xc3c9f5, roughness: 0.95 }));
     apron.rotation.x = -Math.PI / 2; apron.position.y = -2; apron.receiveShadow = true; S.add(apron);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(WORLD, WORLD),
       new THREE.MeshStandardMaterial({ map: floorTexture(), roughness: 0.75, metalness: 0.02 }));
@@ -1053,11 +1053,11 @@ class Scene3D {
     const buntTex = buntingTexture();
     for (let i = 0; i < 4; i++) {
       const horiz = i < 2, sgn = i % 2 ? 1 : -1;
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(horiz ? WORLD + 96 : 56, 44, horiz ? 56 : WORLD + 96), this.mat(wallCols[i], 0.55));
-      wall.position.set(horiz ? 0 : sgn * (HALF + 28), 22, horiz ? sgn * (HALF + 28) : 0);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(horiz ? WORLD + 96 : 56, 28, horiz ? 56 : WORLD + 96), this.mat(wallCols[i], 0.55));
+      wall.position.set(horiz ? 0 : sgn * (HALF + 28), 14, horiz ? sgn * (HALF + 28) : 0);
       wall.castShadow = true; wall.receiveShadow = true; S.add(wall);
       const rail = new THREE.Mesh(new THREE.BoxGeometry(horiz ? WORLD + 96 : 54, 10, horiz ? 54 : WORLD + 96), this.mat("#ffffff", 0.45));
-      rail.position.set(wall.position.x, 49, wall.position.z); S.add(rail);
+      rail.position.set(wall.position.x, 32, wall.position.z); S.add(rail);
       const bunt = new THREE.Mesh(new THREE.PlaneGeometry(WORLD, 92),
         new THREE.MeshBasicMaterial({ map: buntTex, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
       bunt.position.set(horiz ? 0 : sgn * (HALF + 36), 150, horiz ? sgn * (HALF + 36) : 0);
@@ -1238,12 +1238,12 @@ class Scene3D {
       m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; body.add(m); return m;
     };
     /* chunky cartoon chassis */
-    const chassis = new THREE.Mesh(new THREE.CapsuleGeometry(27, 34, 6, 16), this.mat("#F97316",0.4));
+    const chassis = new THREE.Mesh(new THREE.CapsuleGeometry(27, 34, 6, 16), paint);
     chassis.rotation.x = Math.PI / 2; chassis.scale.set(1.05, 1, 0.42); chassis.position.set(0, 20, 2);
     chassis.castShadow = true; body.add(chassis);
     const floorPan = new THREE.Mesh(new THREE.CapsuleGeometry(24, 40, 6, 14), paintDark);
     floorPan.rotation.x = Math.PI / 2; floorPan.scale.set(1.1, 1, 0.3); floorPan.position.set(0, 12, -2); body.add(floorPan);
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(27, 20, 16), this.mat("#22C55E",0.32));
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(27, 20, 16), paint);
     nose.scale.set(0.82, 0.42, 1.62); nose.position.set(0, 16, 50); nose.castShadow = true; body.add(nose);
     const noseStripe = new THREE.Mesh(new THREE.SphereGeometry(24, 18, 14), this.mat("#ffffff",0.32)); noseStripe.scale.set(0.38,0.26,1.7); noseStripe.position.set(0,23,48); body.add(noseStripe);
     for (const sd of [-1, 1]) {
@@ -1253,7 +1253,7 @@ class Scene3D {
       light.position.set(sd * 17, 20, 66); body.add(light);
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 52, 12), this.mat("#F8FAFC", 0.3, 0.3));
       pipe.rotation.x = 0.62; pipe.position.set(sd * 40, 54, -54); pipe.castShadow = true; body.add(pipe);
-      const tip = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 11, 34, 16), this.mat("#F97316", 0.3));
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 11, 34, 16), paintDark);
       tip.rotation.x = 0.62; tip.position.set(sd * 44, 80, -68); tip.castShadow = true; body.add(tip);
       const tipHole = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 5.6, 5, 14), new THREE.MeshBasicMaterial({ color: 0x26303F }));
       tipHole.rotation.x = 0.62; tipHole.position.set(sd * 44, 88, -76); body.add(tipHole);
@@ -1266,9 +1266,9 @@ class Scene3D {
       body.add(flame); flames.push(flame);
     }
     /* seat + spoiler + number plate */
-    const seatBack = new THREE.Mesh(new THREE.CapsuleGeometry(17, 18, 6, 14), this.mat("#F97316", 0.5));
+    const seatBack = new THREE.Mesh(new THREE.CapsuleGeometry(17, 18, 6, 14), paintDark);
     seatBack.scale.set(0.9, 0.55, 0.36); seatBack.position.set(0, 32, -40);
-    const seatTrim = new THREE.Mesh(new THREE.CapsuleGeometry(22, 6, 4, 12), this.mat("#F97316", 0.45));
+    const seatTrim = new THREE.Mesh(new THREE.CapsuleGeometry(22, 6, 4, 12), paint);
     seatTrim.scale.set(0.85, 0.8, 0.36); seatTrim.position.set(0, 50, -44); body.add(seatTrim); seatBack.rotation.x = -0.18; body.add(seatBack);
     const seatBase = new THREE.Mesh(new THREE.CapsuleGeometry(18, 12, 6, 12), this.mat("#26303F", 0.65));
     seatBase.rotation.x = Math.PI / 2; seatBase.scale.set(1, 1, 0.4); seatBase.position.set(0, 28, -12); body.add(seatBase);
@@ -1295,53 +1295,61 @@ class Scene3D {
       const mount = new THREE.Mesh(new THREE.SphereGeometry(10, 12, 10), paint);
       mount.position.set(sd * 33, 30, -8); body.add(mount);
     }
-    /* driver character */
-    const skins = ["#F2C49B", "#C68863", "#8D5524", "#FFDBB4", "#E0AC82", "#A9714B"];
-    const skin = skins[idx % skins.length];
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(13, 14, 4, 14), this.mat("#2563EB", 0.45)); /* home bandar blue body */
+    /* driver character v36: har driver alag rang/roop/shakal — peeche se bhi pehchan */
+    const DRIVERS = [
+      { head:"#8B7CF0", face:"#F6C6E8", earIn:"#FFC7D6", suit:"#2563EB", suitD:"#1D4ED8", hand:"#D9CCF7", eye:"#1C2430", cheek:"#FF9DB0", ear:"round", acc:"tuft", eyeS:1.0, headS:1.1 },
+      { head:"#F97316", face:"#FFE8C7", earIn:"#7C2D12", suit:"#DC2626", suitD:"#991B1B", hand:"#FFD9B3", eye:"#92400E", cheek:"#FB923C", ear:"pointy", acc:"mohawk", eyeS:0.82, headS:1.0 },
+      { head:"#06B6D4", face:"#E0FAFF", earIn:"#164E63", suit:"#0F766E", suitD:"#134E4A", hand:"#A5F3FC", eye:"#0369A1", cheek:"#67E8F9", ear:"square", acc:"antenna", eyeS:1.12, headS:1.02 },
+      { head:"#FACC15", face:"#FFF7CC", earIn:"#F59E0B", suit:"#16A34A", suitD:"#166534", hand:"#FEF08A", eye:"#15803D", cheek:"#FDBA74", ear:"long", acc:"cap", eyeS:0.92, headS:0.96 },
+      { head:"#EC4899", face:"#FFE4F1", earIn:"#FBCFE8", suit:"#9333EA", suitD:"#6B21A8", hand:"#FBCFE8", eye:"#7E22CE", cheek:"#F472B6", ear:"round", acc:"bow", eyeS:1.18, headS:1.06 },
+      { head:"#34D399", face:"#D1FAE5", earIn:"#065F46", suit:"#111827", suitD:"#000000", hand:"#A7F3D0", eye:"#065F46", cheek:"#6EE7B7", ear:"fin", acc:"phones", eyeS:0.88, headS:1.0 },
+    ];
+    const D = DRIVERS[idx % DRIVERS.length];
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(13, 14, 4, 14), this.mat(D.suit, 0.45));
     torso.position.set(0, 54, -11); torso.castShadow = true; torso.name = "driver"; body.add(torso);
-    const belly = new THREE.Mesh(new THREE.CapsuleGeometry(10, 10, 4, 12), this.mat("#ffffff", 0.5)); belly.scale.set(1, 1, 0.45); belly.position.set(0, 50, 1); body.add(belly);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(34, 24, 20), new THREE.MeshStandardMaterial({ color: 0x8B7CF0, roughness: 0.55, emissive: 0x4c3a8a, emissiveIntensity: 0.10 }));
-    head.scale.set(1.1,0.98,0.94); head.position.set(0, 94, -4); head.castShadow = true; head.name = "driver"; body.add(head);
+    const belly = new THREE.Mesh(new THREE.CapsuleGeometry(10, 10, 4, 12), this.mat("#ffffff", 0.5)); belly.scale.set(1, 1, 0.45); belly.position.set(0, 50, 1); belly.name = "driver"; body.add(belly);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(34, 24, 20), new THREE.MeshStandardMaterial({ color: new THREE.Color(D.head), roughness: 0.5, emissive: new THREE.Color(D.head), emissiveIntensity: 0.12 }));
+    head.scale.set(D.headS,0.98,0.94); head.position.set(0, 94, -4); head.castShadow = true; head.name = "driver"; body.add(head);
     for (const sd of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(19, 16, 12), this.mat("#8B7CF0", 0.55));
-      ear.scale.set(0.45,1,1); ear.position.set(sd * 39, 102, -6); ear.name = "driver"; body.add(ear);
-      const earIn = new THREE.Mesh(new THREE.SphereGeometry(11, 12, 10), this.mat("#FFC7D6", 0.6));
-      earIn.scale.set(0.3,1,1); earIn.position.set(sd * 44, 102, -6); earIn.name = "driver"; body.add(earIn);
-      const eyeW = new THREE.Mesh(new THREE.SphereGeometry(16.5, 18, 14), new THREE.MeshBasicMaterial({ color: 0xffffff })); eyeW.scale.set(0.88,1.18,0.6); eyeW.position.set(sd*13,104,26); eyeW.name = "driver"; body.add(eyeW);
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(6.4, 12, 10), new THREE.MeshBasicMaterial({ color: 0x1c2430 }));
+      let ear: THREE.Mesh;
+      if (D.ear === "pointy") { ear = new THREE.Mesh(new THREE.ConeGeometry(13, 34, 12), this.mat(D.head, 0.5)); ear.position.set(sd * 26, 128, -6); ear.rotation.z = sd * -0.28; }
+      else if (D.ear === "long") { ear = new THREE.Mesh(new THREE.CapsuleGeometry(8, 30, 4, 10), this.mat(D.head, 0.5)); ear.position.set(sd * 22, 132, -6); ear.rotation.z = sd * -0.18; }
+      else if (D.ear === "square") { ear = new THREE.Mesh(new THREE.BoxGeometry(10, 26, 20), this.mat(D.head, 0.45)); ear.position.set(sd * 38, 104, -6); }
+      else if (D.ear === "fin") { ear = new THREE.Mesh(new THREE.ConeGeometry(11, 30, 4), this.mat(D.head, 0.5)); ear.scale.set(0.4, 1, 1); ear.position.set(sd * 38, 106, -6); ear.rotation.z = sd * -0.5; }
+      else { ear = new THREE.Mesh(new THREE.SphereGeometry(19, 16, 12), this.mat(D.head, 0.55)); ear.scale.set(0.45,1,1); ear.position.set(sd * 39, 102, -6); }
+      ear.castShadow = true; ear.name = "driver"; body.add(ear);
+      const earIn = new THREE.Mesh(new THREE.SphereGeometry(10, 12, 10), this.mat(D.earIn, 0.6));
+      earIn.scale.set(0.3,1,1); earIn.position.set(sd * (D.ear === "pointy" || D.ear === "long" ? 25 : 44), D.ear === "pointy" || D.ear === "long" ? 124 : 102, -2); earIn.name = "driver"; body.add(earIn);
+      const eyeW = new THREE.Mesh(new THREE.SphereGeometry(16.5 * D.eyeS, 18, 14), new THREE.MeshBasicMaterial({ color: 0xffffff })); eyeW.scale.set(0.88,1.18,0.6); eyeW.position.set(sd*13,104,26); eyeW.name = "driver"; body.add(eyeW);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(6.4 * D.eyeS, 12, 10), new THREE.MeshBasicMaterial({ color: new THREE.Color(D.eye) }));
       eye.scale.set(1,1.25,0.6); eye.position.set(sd * 13, 104, 35); eye.name = "driver"; body.add(eye);
-      const cheek = new THREE.Mesh(new THREE.SphereGeometry(4.2, 10, 8), this.mat("#FF9DB0", 0.6));
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(4.6, 10, 8), this.mat(D.cheek, 0.6));
       cheek.scale.set(1, 0.7, 0.45); cheek.position.set(sd * 20, 82, 18); cheek.name = "driver"; body.add(cheek);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(5.6, 30, 4, 12), this.mat("#2563EB", 0.55));
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(5.6, 30, 4, 12), this.mat(D.suit, 0.55));
       arm.position.set(sd * 34, 54, 2); arm.rotation.set(1.25, 0, sd * 0.72); arm.castShadow = true; arm.name = "driver"; body.add(arm);
-      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(7, 10, 4, 12), this.mat("#1D4ED8", 0.5));
+      const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(7, 10, 4, 12), this.mat(D.suitD, 0.5));
       sleeve.position.set(sd * 35, 58, -6); sleeve.rotation.set(1.25, 0, sd * 0.72); sleeve.name = "driver"; body.add(sleeve);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(8, 12, 10), this.mat("#D9CCF7", 0.55)); hand.position.set(sd * 12, 50, 17); hand.name = "driver"; body.add(hand);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(6.5, 24, 4, 12), this.mat("#3B82F6", 0.65));
-      leg.rotation.x = Math.PI / 2 - 0.12; leg.position.set(sd * 13, 30, 12); body.add(leg);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(8, 12, 10), this.mat(D.hand, 0.55)); hand.position.set(sd * 12, 50, 17); hand.name = "driver"; body.add(hand);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(6.5, 24, 4, 12), this.mat(D.suitD, 0.65));
+      leg.rotation.x = Math.PI / 2 - 0.12; leg.position.set(sd * 13, 30, 12); leg.name = "driver"; body.add(leg);
       const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(6, 10, 4, 12), this.mat("#ffffff", 0.45));
-      shoe.rotation.x = Math.PI / 2; shoe.scale.set(1, 1, 0.75); shoe.position.set(sd * 13, 27, 31); body.add(shoe);
+      shoe.rotation.x = Math.PI / 2; shoe.scale.set(1, 1, 0.75); shoe.position.set(sd * 13, 27, 31); shoe.name = "driver"; body.add(shoe);
     }
-    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(12.5,16,12), this.mat("#F7F2FF",0.55)); muzzle.scale.set(1.15,.78,.75); muzzle.position.set(0,77,21); body.add(muzzle);
-    const facePlate = new THREE.Mesh(new THREE.SphereGeometry(27, 20, 16), this.mat("#F6C6E8", 0.55)); facePlate.scale.set(0.88,0.84,0.5); facePlate.position.set(0,92,12); facePlate.name = "driver"; body.add(facePlate);
+    /* smart accessory — peeche se saaf dikhta hai */
+    if (D.acc === "tuft") { for (let i = -1; i <= 1; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(6, 18, 8), this.mat("#6D28D9", 0.5)); t.position.set(i * 9, 130, -6); t.rotation.z = i * -0.35; t.name = "driver"; body.add(t); } }
+    else if (D.acc === "mohawk") { for (let i = 0; i < 5; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(7, 24 - Math.abs(i - 2) * 3, 8), this.mat("#DC2626", 0.45)); t.position.set(0, 126, -20 + i * 9); t.rotation.x = -0.15; t.name = "driver"; body.add(t); } }
+    else if (D.acc === "antenna") { const rod = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 30, 8), this.mat("#164E63", 0.4)); rod.position.set(0, 136, -6); rod.name = "driver"; body.add(rod); const ball = new THREE.Mesh(new THREE.SphereGeometry(9, 14, 12), new THREE.MeshBasicMaterial({ color: 0xFDE047 })); ball.position.set(0, 154, -6); ball.name = "driver"; body.add(ball); }
+    else if (D.acc === "cap") { const cap = new THREE.Mesh(new THREE.SphereGeometry(30, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42), this.mat("#16A34A", 0.4)); cap.position.set(0, 102, -6); cap.scale.set(1.05, 0.8, 1); cap.name = "driver"; body.add(cap); const brim = new THREE.Mesh(new THREE.CapsuleGeometry(7, 26, 4, 10), this.mat("#166534", 0.45)); brim.scale.set(1.4, 0.35, 1); brim.position.set(0, 108, -40); brim.name = "driver"; body.add(brim); }
+    else if (D.acc === "bow") { for (const sd of [-1, 1]) { const loop = new THREE.Mesh(new THREE.SphereGeometry(13, 14, 10), this.mat("#FDE047", 0.4)); loop.scale.set(1.25, 0.75, 0.5); loop.position.set(18 + sd * 13, 126, -4); loop.rotation.z = sd * 0.5; loop.name = "driver"; body.add(loop); } const knot = new THREE.Mesh(new THREE.SphereGeometry(7, 12, 10), this.mat("#F59E0B", 0.4)); knot.position.set(18, 126, -2); knot.name = "driver"; body.add(knot); }
+    else if (D.acc === "phones") { const band = new THREE.Mesh(new THREE.TorusGeometry(36, 4.5, 8, 24, Math.PI), this.mat("#111827", 0.4)); band.position.set(0, 100, -6); band.name = "driver"; body.add(band); for (const sd of [-1, 1]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 9, 16), this.mat("#FACC15", 0.4)); cup.rotation.z = Math.PI / 2; cup.position.set(sd * 38, 100, -6); cup.name = "driver"; body.add(cup); } }
+    const muzzle = new THREE.Mesh(new THREE.SphereGeometry(12.5,16,12), this.mat(D.face,0.55)); muzzle.scale.set(1.15,.78,.75); muzzle.position.set(0,77,21); muzzle.name = "driver"; body.add(muzzle);
+    const facePlate = new THREE.Mesh(new THREE.SphereGeometry(27, 20, 16), this.mat(D.face, 0.55)); facePlate.scale.set(0.88,0.84,0.5); facePlate.position.set(0,92,12); facePlate.name = "driver"; body.add(facePlate);
     const mouth = new THREE.Mesh(new THREE.SphereGeometry(13, 16, 12), this.mat("#4C1D95", 0.6)); mouth.scale.set(1.25,0.62,0.45); mouth.position.set(0,73,27); mouth.name = "driver"; body.add(mouth);
     const teeth = this.box(20, 6, 3, "#ffffff", 0, 76, 32, 0.4); teeth.name = "driver"; body.add(teeth);
-    const noseD = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8), this.mat("#7C3AED", 0.5));
+    const noseD = new THREE.Mesh(new THREE.SphereGeometry(3.4, 10, 8), this.mat(D.suitD, 0.5));
     noseD.position.set(0, 83, 31); noseD.name = "driver"; body.add(noseD);
     const smile = new THREE.Mesh(new THREE.TorusGeometry(7.5, 1.8, 6, 16, Math.PI), new THREE.MeshBasicMaterial({ color: 0x6d28d9 }));
     smile.position.set(0, 72, 31); smile.rotation.z = Math.PI; smile.name = "driver"; body.add(smile);
-    /* cap in kart colour */
-    const helmet = new THREE.Mesh(new THREE.SphereGeometry(23, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.38), this.mat("#F8FAFC", 0.28));
-    helmet.position.set(0, 98, -14); helmet.scale.setScalar(.82); helmet.visible=false; helmet.castShadow = true; body.add(helmet);
-    const helmetStripe = new THREE.Mesh(new THREE.CapsuleGeometry(5, 26, 4, 10), this.mat("#E8322A", 0.35));
-    helmetStripe.rotation.x = Math.PI / 2; helmetStripe.scale.set(1, 1, 0.55);
-    helmetStripe.position.set(0, 100, -10); helmetStripe.visible=false; body.add(helmetStripe);
-    const helmetRim = new THREE.Mesh(new THREE.TorusGeometry(18.6, 2.6, 8, 26), this.mat("#26303F", 0.45));
-    helmetRim.rotation.x = Math.PI / 2; helmetRim.position.set(0, 88, -10); helmetRim.visible=false; body.add(helmetRim);
-    const visor = new THREE.Mesh(new THREE.SphereGeometry(19, 18, 10, -0.7, 1.4, Math.PI * 0.38, Math.PI * 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x12314e, roughness: 0.15, metalness: 0.4 }));
-    visor.position.set(0, 75, -7); visor.visible=false; body.add(visor);
     const wheelT = new THREE.Mesh(new THREE.TorusGeometry(13, 3.4, 8, 20), this.mat("#26303F", 0.45));
     wheelT.position.set(0, 49, 15); wheelT.rotation.x = -0.5; wheelT.name = "driver"; body.add(wheelT);
     const hubC = new THREE.Mesh(new THREE.SphereGeometry(4.5, 10, 8), paint);
@@ -1598,9 +1606,19 @@ class Scene3D {
   }
   buildProj() {
     const group = new THREE.Group();
-    const bullet = new THREE.Mesh(new THREE.SphereGeometry(7.5, 10, 8),
-      new THREE.MeshBasicMaterial({ color: 0xeaf7ff }));
-    bullet.scale.set(1, 1, 1.5); group.add(bullet);
+    const bullet = new THREE.Group(); /* v34 badi chamakti goli + lamba tracer, door se saaf dikhe */
+    const bCore = new THREE.Mesh(new THREE.SphereGeometry(16, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff7cc }));
+    bCore.scale.set(1, 1, 1.9); bullet.add(bCore);
+    const bShell = new THREE.Mesh(new THREE.SphereGeometry(22, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+    bShell.scale.set(1, 1, 1.9); bullet.add(bShell);
+    const tracer = new THREE.Mesh(new THREE.CylinderGeometry(8, 1.5, 230, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffc400, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    tracer.rotation.x = Math.PI / 2; tracer.position.z = -128; bullet.add(tracer);
+    const bGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: 0xffb03c, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+    bGlow.scale.set(135, 135, 1); bullet.add(bGlow);
+    group.add(bullet);
     const rocket = new THREE.Group();
     const rb = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 40, 10),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xff5a3c, emissiveIntensity: 0.35, roughness: 0.35 }));
@@ -1664,8 +1682,8 @@ class Scene3D {
     m.color.set(color); m.opacity = opacity;
   }
   stepDownPixelRatio() {
-    if (!this.mobile || this.pixelRatio <= 0.75) return false;
-    this.pixelRatio = Math.max(0.75, Math.round((this.pixelRatio - 0.12) * 100) / 100);
+    if (!this.mobile || this.pixelRatio <= 1.3) return false;
+    this.pixelRatio = Math.max(1.3, Math.round((this.pixelRatio - 0.18) * 100) / 100);
     this.renderer.setPixelRatio(this.pixelRatio);
     return true;
   }
@@ -1779,7 +1797,7 @@ class Scene3D {
       slot.bullet.visible = p.kind === "bullet";
       slot.rocket.visible = p.kind === "rocket";
       slot.mine.visible = p.kind === "mine";
-      slot.group.scale.setScalar(p.kind === "mine" ? 0.82 : 0.78);
+      slot.group.scale.setScalar(p.kind === "mine" ? 0.82 : p.kind === "bullet" ? 1.05 : 0.9);
       slot.group.position.set(p.x, p.kind === "mine" ? Math.max(15, p.y) : p.y, p.z);
       slot.group.rotation.y = Math.atan2(Math.cos(p.angle), Math.sin(p.angle));
       if (p.kind === "mine") {
@@ -1833,16 +1851,18 @@ class Scene3D {
       const turnRate = opts.countT > 0 ? 0.7 : 2.15;
       this.camHeading += clamp(angDiff(me.angle, this.camHeading), -turnRate * dt, turnRate * dt);
       const speed01 = clamp(me.speed / 380, 0, 1.4);
-      const dist = opts.countT > 0 ? 392 : 384 + speed01 * 26;
-      const height = opts.countT > 0 ? 228 : 214 + speed01 * 16;
+      const aspect = this.viewW / Math.max(1, this.viewH);
+      const camScale = aspect < 1.55 ? 1.22 : aspect < 1.9 ? 1.1 : 1;
+      const dist = (opts.countT > 0 ? 552 : 540 + speed01 * 36) * camScale;
+      const height = (opts.countT > 0 ? 272 : 258 + speed01 * 20) * (aspect < 1.55 ? 1.12 : 1);
       const desired = this.tmpB.set(
         me.x - Math.cos(this.camHeading) * dist,
         height + me.y * 0.55,
         me.z - Math.sin(this.camHeading) * dist,
       );
       this.camPos.lerp(desired, 1 - Math.exp(-7 * dt));
-      this.camPos.x = clamp(this.camPos.x, -1720, 1720);
-      this.camPos.z = clamp(this.camPos.z, -1720, 1720);
+      this.camPos.x = clamp(this.camPos.x, -HALF + 90, HALF - 90); /* v34 camera arena ke andar, purple wall bottom void khatam */
+      this.camPos.z = clamp(this.camPos.z, -HALF + 90, HALF - 90);
       this.camera.position.copy(this.camPos);
       if (this.shake > 0.2) {
         this.camera.position.x += (Math.random() * 2 - 1) * this.shake;
@@ -1850,9 +1870,9 @@ class Scene3D {
         this.shake *= Math.exp(-7.5 * dt);
       }
       this.camera.lookAt(
-        me.x + Math.cos(this.camHeading) * 238,
-        30 + me.y * 0.6,
-        me.z + Math.sin(this.camHeading) * 238,
+        me.x + Math.cos(this.camHeading) * 150,
+        34 + me.y * 0.6,
+        me.z + Math.sin(this.camHeading) * 150,
       );
       const targetFov = 54 + speed01 * 4 + (me.boost ? 3 : 0);
       if (Math.abs(this.fov - targetFov) > 0.08) {
@@ -1936,6 +1956,8 @@ export default function KartSmashRidge() {
   const [profile, setProfile] = useState({ coins: 150, gems: 5, xp: 0, skins: [0], wheels: [0] });
   const [reward, setReward] = useState<{ coins: number; xp: number; gems: number } | null>(null);
   const [portrait, setPortrait] = useState(false);
+  const [booting, setBooting] = useState(true);
+  const bootTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const portraitRef = useRef(false);
   
 
@@ -1985,9 +2007,10 @@ export default function KartSmashRidge() {
         } catch {}
       };
       if (document.fullscreenElement) { lock(); return; }
-      const req = el.requestFullscreen?.bind(el) || el.webkitRequestFullscreen?.bind(el);
-      if (req) { const r = req() as unknown as Promise<void> | undefined; if (r && r.then) r.then(lock).catch(lock); else setTimeout(lock, 80); }
+      const req = (el.requestFullscreen ? () => el.requestFullscreen({ navigationUI: "hide" } as FullscreenOptions) : el.webkitRequestFullscreen?.bind(el));
+      if (req) { const r = req() as unknown as Promise<void> | undefined; if (r && r.then) r.then(() => { lock(); setTimeout(lock, 250); }).catch(lock); else setTimeout(lock, 80); }
       else lock();
+      setTimeout(lock, 600);
     } catch {}
   };
   const audio = () => {
@@ -2022,15 +2045,15 @@ export default function KartSmashRidge() {
           break;
         }
         case "hit":
-          sc?.burst(e.x!, 38, e.z!, "#ffe27a", 7, 170, 190, 12, 0.4);
+          sc?.burst(e.x!, 40, e.z!, "#ffe27a", 20, 280, 300, 19, 0.55); sc?.burst(e.x!, 40, e.z!, "#ff7a1a", 12, 200, 220, 16, 0.5); sc?.puff(e.x!, 44, e.z!, "#ffb03c", 130, 0.4, 0.9); sc?.ring(e.x!, e.z!, 78, "#ffc400");
           if (e.a === my) { au?.hurt(); vibrate(45); if (sc) sc.shake = Math.max(sc.shake, 5); }
           else if (e.b === my) au?.hit();
           break;
         case "shieldhit": sc?.burst(e.x!, 44, e.z!, "#fde047", 10, 150, 160, 13, 0.45); break;
-        case "spark": sc?.burst(e.x!, 34, e.z!, "#ffe27a", 5, 140, 150, 10, 0.35); break;
+        case "spark": sc?.burst(e.x!, 36, e.z!, "#ffe27a", 16, 240, 260, 17, 0.5); sc?.puff(e.x!, 40, e.z!, "#ffb03c", 105, 0.38, 0.9); break;
         case "smoke": sc?.burst(e.x!, 34, e.z!, "#cbd5e1", 1, 24, 46, 16, 0.6, -40); break;
-        case "shoot": if (e.a === my) au?.shoot(); break;
-        case "mg": if (e.a === my) au?.mg(); break;
+        case "shoot": sc?.burst(e.x!, 36, e.z!, "#ffc400", 9, 130, 90, 16, 0.28, 0); sc?.puff(e.x!, 38, e.z!, "#ffdf6b", 92, 0.3, 0.95); if (e.a === my) au?.shoot(); break;
+        case "mg": sc?.burst(e.x!, 36, e.z!, "#ffc400", 6, 110, 80, 14, 0.24, 0); sc?.puff(e.x!, 38, e.z!, "#ffdf6b", 76, 0.26, 0.95); if (e.a === my) au?.mg(); break;
         case "rocket": au?.rocket(); sc?.burst(e.x!, 34, e.z!, "#ffb03c", 10, 120, 120, 14, 0.45); break;
         case "mine": if (e.a === my) au?.itemUse(); break;
         case "dhol":
@@ -2210,8 +2233,16 @@ export default function KartSmashRidge() {
     audio().ensure(); audio().music(true);
     setScreen("play");
   }
+  function showLoadingThen(fn: () => void, ms = 900) {
+    setBooting(true);
+    if (bootTimerRef.current) clearTimeout(bootTimerRef.current);
+    bootTimerRef.current = setTimeout(() => { setBooting(false); fn(); }, ms);
+  }
   function startOffline() {
     goLandscape();
+    showLoadingThen(() => startOfflineNow());
+  }
+  function startOfflineNow() {
     audio().ensure(); audio().click();
     try { localStorage.setItem("playridge:kart-name", nameRef.current); } catch {}
     const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5).slice(0, TOTAL - 1);
@@ -2288,6 +2319,9 @@ export default function KartSmashRidge() {
   function hostStart() {
     goLandscape();
     if (roleRef.current !== "host") return;
+    showLoadingThen(() => hostStartNow());
+  }
+  function hostStartNow() {
     audio().ensure(); audio().click();
     const humans: RosterEntry[] = membersRef.current.map((m) => ({ id: m.id, name: m.name, bot: false }));
     const bots = [...BOT_NAMES].sort(() => Math.random() - 0.5)
@@ -2412,8 +2446,9 @@ export default function KartSmashRidge() {
     checkPortrait();
     window.addEventListener("resize", checkPortrait);
     window.addEventListener("orientationchange", checkPortrait);
-    const firstTap = () => { if (Math.min(window.innerWidth, window.innerHeight) <= 920) goLandscape(); };
-    window.addEventListener("pointerdown", firstTap, { once: true });
+    const firstTap = () => { if (Math.min(window.innerWidth, window.innerHeight) <= 920 && !(document.fullscreenElement && window.innerWidth > window.innerHeight)) goLandscape(); };
+    window.addEventListener("pointerdown", firstTap);
+    bootTimerRef.current = setTimeout(() => setBooting(false), 1900);
     try {
       const savedName = localStorage.getItem("playridge:kart-name");
       if (savedName) setName(savedName);
@@ -2473,13 +2508,13 @@ export default function KartSmashRidge() {
             }));
           }
           netT -= dt;
-          if (netT <= 0 && scr === "play" && !pausedRef.current && !portraitRef.current) {
+          if (netT <= 0 && scr === "play" && !pausedRef.current) {
             netT = 1 / 15;
             const inp = localInput();
             publish({ type: "input", from: myIdRef.current, ...inp });
           }
         } else if (sim) {
-          if (scr === "play" && !pausedRef.current && !portraitRef.current) {
+          if (scr === "play" && !pausedRef.current) {
             sim.karts[myIdxRef.current].input = localInput();
             let remain = dt * (performance.now() < slowRef.current ? 0.35 : 1);
             while (remain > 0) {
@@ -2581,6 +2616,7 @@ export default function KartSmashRidge() {
       window.removeEventListener("resize", checkPortrait);
       window.removeEventListener("orientationchange", checkPortrait);
       window.removeEventListener("pointerdown", firstTap);
+      if (bootTimerRef.current) clearTimeout(bootTimerRef.current);
       try { (window.screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.(); } catch {}
       try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); } catch {}
       cancelAnimationFrame(raf);
@@ -2621,6 +2657,7 @@ export default function KartSmashRidge() {
       localStorage.setItem("playridge:kart-profile", JSON.stringify(profileRef.current));
     } catch {}
     setStatus(`Signed in as ${clean} · ${profileRef.current.coins} coins saved`);
+    setToast({ text: `Welcome ${clean}! Signed in with ${provider}`, color: "#A3E635", key: Date.now() });
     audio().ensure(); audio().pickup();
   };
   const signOutLocal = () => {
@@ -2666,6 +2703,7 @@ export default function KartSmashRidge() {
       const inp = inputRef.current;
       if (e.pointerId !== inp.joyId) return;
       let dx = e.clientX - inp.joyOx, dy = e.clientY - inp.joyOy;
+      if (portraitRef.current) { const t = dx; dx = dy; dy = -t; }
       const len = Math.hypot(dx, dy), max = 44;
       if (len > max) { dx = (dx / len) * max; dy = (dy / len) * max; }
       inp.joyX = dx / max; inp.joyY = dy / max;
@@ -2776,7 +2814,7 @@ export default function KartSmashRidge() {
       {banner && screen === "play" && (
         <div key={banner.key} className="ks-banner" style={{ color: banner.color }}>{banner.text}</div>
       )}
-      {toast && screen === "play" && (
+      {toast && (
         <div key={toast.key} className="ks-toast" style={{ borderColor: toast.color, color: toast.color }}>{toast.text}</div>
       )}
       {screen === "play" && hud.count > 0 && (
@@ -3157,13 +3195,13 @@ export default function KartSmashRidge() {
         </div>
       )}
 
-      {portrait && (
-        <div className="ks-rotate" role="dialog" aria-label="Rotate your phone" onClick={goLandscape}>
-          <div className="ks-rotate-phone"><RotateCw size={34} /></div>
-          <div className="ks-rotate-title">PHONE GHUMAO</div>
-          <div className="ks-rotate-sub">Kart Smash Ridge landscape mein khelo</div>
-          <button className="ks-rotate-btn" onClick={goLandscape}>LANDSCAPE KARO</button>
-          <Link href="/" className="ks-rotate-home"><Home size={15} /> PlayRidge Home</Link>
+      {booting && (
+        <div className="ks-bootload" aria-label="Loading">
+          <div className="ks-bootload-left">
+            <svg className="ks-bootload-tyre" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" fill="#0B1220"/><circle cx="50" cy="50" r="38" fill="#1E293B"/><circle cx="50" cy="50" r="24" fill="#334155"/><circle cx="50" cy="50" r="13" fill="#E2E8F0"/><circle cx="50" cy="50" r="6" fill="#F8FAFC"/></svg>
+            <span><span className="ks-bootload-text">Loading...</span><span className="ks-bootload-bar"><span /></span></span>
+          </div>
+          <div className="ks-bootload-brand"><svg width="72" height="28" viewBox="0 0 86 34" aria-hidden="true"><path d="M4 30 L26 8 L38 20 L50 4 L82 30" fill="none" stroke="#fff" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"/></svg><div>PlayRidge</div></div>
         </div>
       )}
 
@@ -4430,5 +4468,396 @@ const KS_CSS = `
  .ks-pill-ico{width:36px;height:36px;margin-left:-28px}
  .ks-pill-ico svg{width:24px;height:24px}
  .ks-g27-name{position:relative;z-index:3;margin-top:14px;text-shadow:0 2px 0 rgba(4,32,96,.8)}
+}
+
+/* ===== v33 urgent: smaller pads, mobile fit, login toast ===== */
+.ks-steer-btn{bottom:16%;width:min(12vw,20vh,200px);height:min(17vh,11vw,160px)}
+.ks-pedal{bottom:2%;width:min(11vw,150px);height:min(10.5vh,8vw,110px)}
+.ks-weapon-btn{top:16%;right:3.5%;width:min(10.5vw,22vh,108px);height:min(10.5vw,22vh,108px)}
+.ks-toast{bottom:auto;top:12%;z-index:60;font-size:17px;background:#14532D;color:#fff!important;border-color:#A3E635;box-shadow:0 8px 24px rgba(4,32,96,.55)}
+.ks-logo22 img,.ks-hero22 img{width:100%;height:auto;display:block}
+@media (max-height:500px){
+ .ks-logo22{top:2.5%;width:min(29vw,360px)}
+ .ks-hero22{bottom:25%;width:min(22vw,260px)}
+ .ks-economy{transform:scale(.78);transform-origin:top left}
+ .ks-home-left{top:14%;width:20%;padding:6px;gap:5px}
+ .ks-news10{width:21%;bottom:2%}
+ .ks-news-row{font-size:9.5px;padding:4px 6px}
+ .ks-right10{top:11%;gap:3px}
+ .ks-right10 span{font-size:11px;padding-top:2px;padding-bottom:2px}
+ .ks-pill-ico{width:32px;height:32px;margin-left:-24px}
+ .ks-pill-ico svg{width:21px;height:21px}
+ .ks-play10{font-size:27px;padding:3px 8px}
+ .ks-steer-btn{width:min(13vw,24vh);height:min(19vh,12vw)}
+ .ks-auth-modal{width:min(94vw,400px);max-height:94dvh}
+ .ks-toast{top:9%;font-size:14px}
+}
+@media (max-width:760px){
+ .ks-home-left{width:23%}
+ .ks-news10{display:none}
+ .ks-right10 span{font-size:10.5px}
+}
+
+/* ---- v35 auto landscape + instant loading, no rotate prompt ---- */
+.ks-bootload{position:absolute;inset:0;z-index:90;overflow:hidden;background:repeating-conic-gradient(#0A56D8 0% 25%,#0847B8 0% 50%) 0 0/84px 84px;font-family:'Lilita One',sans-serif}
+.ks-bootload-left{position:absolute;left:5%;bottom:6.5%;display:flex;align-items:flex-end;gap:16px;color:#fff;max-width:72%}
+.ks-bootload-tyre{width:78px;height:78px;flex:none;animation:ksloadspin .9s linear infinite;filter:drop-shadow(6px 8px 0 rgba(125,211,252,.55))}
+@keyframes ksloadspin{to{transform:rotate(360deg)}}
+.ks-bootload-text{display:block;font-size:clamp(26px,7vh,38px);font-style:italic;letter-spacing:.02em;white-space:nowrap;text-shadow:0 3px 0 rgba(4,32,96,.55)}
+.ks-bootload-bar{display:block;width:min(48vw,430px);height:15px;margin-top:8px;border-radius:999px;border:3px solid rgba(125,211,252,.95);background:rgba(7,28,63,.85);overflow:hidden}
+.ks-bootload-bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#22D3EE,#A3E635,#FDE047);animation:ksloadbar 1.2s ease-in-out infinite}
+@keyframes ksloadbar{0%{width:18%}55%{width:62%}100%{width:92%}}
+.ks-bootload-brand{position:absolute;right:26px;bottom:20px;color:#fff;line-height:1;text-shadow:0 3px 0 rgba(4,32,96,.55);font-size:25px}
+@media (orientation:portrait) and (max-width:920px){
+  .ks-root{width:100vh;height:100vw;width:100dvh;height:100dvw;inset:auto;top:0;left:0;transform-origin:top left;transform:rotate(90deg) translateY(-100%)}
+}
+
+@media (orientation:portrait) and (max-width:920px){
+ .ks-logo22{top:2.5%;width:min(29vh,360px)}
+ .ks-hero22{bottom:25%;width:min(22vh,260px)}
+ .ks-play10{font-size:27px;padding:3px 8px}
+ .ks-steer-btn{bottom:16%;width:min(12vh,20vw,200px);height:min(17vw,11vh,160px)}
+ .ks-pedal{bottom:2%;width:min(11vh,150px);height:min(10.5vw,8vh,110px)}
+ .ks-weapon-btn{top:16%;right:3.5%;width:min(10.5vh,22vw,108px);height:min(10.5vh,22vw,108px)}
+ .ks-bootload-text{font-size:clamp(26px,7vw,38px)}
+ .ks-bootload-bar{width:min(48vh,430px)}
+}
+@media (orientation:portrait) and (max-width:920px){
+
+  .ks-topbar{padding:calc(6px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left))}
+  .ks-iconbtn{width:36px;height:36px;border-radius:11px}
+  .ks-timer{font-size:16px;padding:4px 12px}
+  .ks-board{min-width:102px;padding:4px 6px;border-radius:13px}
+  .ks-board-row{font-size:11px;padding:1px 3px}
+  .ks-board-name{max-width:58px}
+  .ks-dot{width:8px;height:8px}
+  .ks-minimap{width:68px;height:68px;top:calc(148px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));border-radius:13px}
+  .ks-feed{top:calc(52px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left))}
+  .ks-feed-row{font-size:11px}
+  .ks-banner{top:17%;font-size:clamp(26px,7vw,40px)}
+  .ks-count{top:24%;font-size:76px}
+  .ks-respawn{top:28%;font-size:34px}
+  .ks-joyzone{width:42%;height:78%}
+  .ks-joybase{width:96px;height:96px;bottom:64px}
+  .ks-joyknob{width:44px;height:44px}
+  .ks-actions{grid-template-columns:50px 68px;grid-template-rows:50px 76px;gap:7px;right:calc(10px + env(safe-area-inset-right));bottom:calc(58px + env(safe-area-inset-bottom))}
+  .ks-fire{width:76px;height:76px}
+  .ks-jump,.ks-drift{width:56px;height:56px}
+  .ks-horn{width:42px;height:42px}
+  .ks-hud-bottom{left:calc(10px + env(safe-area-inset-left));bottom:calc(8px + env(safe-area-inset-bottom));gap:4px}
+  .ks-hpwrap{padding:4px 11px;font-size:12.5px}
+  .ks-hpbar{width:86px}
+  .ks-weapon{font-size:12px;padding:2px 11px}
+  .ks-rank{font-size:16px}
+  .ks-menu{gap:5px;padding:calc(48px + env(safe-area-inset-top)) 14px calc(8px + env(safe-area-inset-bottom))}
+  .ks-title{margin-top:0}
+  .ks-title-kart{font-size:36px}.ks-title-smash{font-size:40px}.ks-title-ridge{font-size:28px}
+  .ks-subtitle{font-size:11px;padding:3px 13px}
+  .ks-preview{min-height:34px}
+  .ks-card{margin-left:0;padding:10px 12px;gap:8px;border-radius:20px}
+  .ks-name,.ks-code{padding:8px 12px;font-size:15px}
+  .ks-diff{padding:6px 0;font-size:12px}
+  .ks-play{padding:10px;font-size:25px}
+  .ks-online{padding:9px;font-size:14.5px}
+  .ks-player-chip{top:calc(50px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));padding:5px 11px 5px 6px;border-radius:15px}
+  .ks-avatar{width:32px;height:32px}
+  .ks-wallet{top:calc(50px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right))}
+  .ks-wallet-pill{font-size:13px;padding:5px 11px}
+  .ks-side-circles{top:32%;left:calc(10px + env(safe-area-inset-left));gap:8px}
+  .ks-side-circles button{width:48px;height:48px}
+  .ks-room-title{font-size:27px}
+  .ks-room-code{font-size:34px;padding:7px 20px 7px 26px}
+  .ks-member{padding:7px 12px;font-size:14.5px}
+  .ks-garage-screen{padding-top:calc(50px + env(safe-area-inset-top));overflow-y:auto}
+  .ks-garage-title{font-size:26px}
+  .ks-garage-arrows button{width:46px;height:46px}
+  .ks-garage-name{font-size:20px}
+  .ks-item-card{padding:6px 2px;font-size:10px}
+  .ks-item-dot{width:20px;height:20px}
+  .ks-panel{padding:16px;gap:10px;max-height:94dvw;overflow-y:auto}
+  .ks-panel-title{font-size:29px}
+  .ks-result-row{padding:7px 12px;font-size:14.5px}
+  .ks-minimap{top:calc(124px + env(safe-area-inset-top));width:64px;height:64px}
+  .ks-menu{padding-top:calc(44px + env(safe-area-inset-top));gap:4px}
+  .ks-title-kart{font-size:31px}.ks-title-smash{font-size:35px}.ks-title-ridge{font-size:24px}
+  .ks-subtitle{font-size:10.5px;padding:2px 12px}
+  .ks-preview{min-height:0;flex:none;height:4px}
+  .ks-card{padding:9px 12px;gap:7px;width:min(94vh,384px)}
+  .ks-name,.ks-code{padding:7px 12px;font-size:14.5px}
+  .ks-diff{padding:5px 0}
+  .ks-play{padding:9px;font-size:23px}
+  .ks-online{padding:8px}
+  .ks-side-circles button span{font-size:6.5px}
+  .ks-rank{display:none}
+  .ks-joybase{opacity:.4}
+  .ks-timer{font-size:15px;padding:3px 11px}
+  .ks-actions{right:calc(18px + env(safe-area-inset-right));bottom:calc(62px + env(safe-area-inset-bottom))}
+  .ks-hud-bottom{left:calc(16px + env(safe-area-inset-left))}
+  .ks-board{right:0}
+
+
+  .ks-hud-left{width:min(20vh,150px)}
+  .ks-pos-pill{font-size:17px;padding:4px 11px}
+  .ks-board-row{font-size:11px;padding:1px 4px}
+  .ks-health-pill{padding:4px 11px;font-size:13px}
+  .ks-timer{font-size:16px;padding:4px 13px}
+  .ks-sqbtn{width:33px;height:33px}
+  .ks-title-kart{font-size:34px}.ks-title-smash{font-size:38px}.ks-title-ridge{font-size:30px}
+  .ks-menu{padding-top:calc(42px + env(safe-area-inset-top))}
+  .ks-lobby-panel{top:21%;width:min(27vh,216px);padding:9px;gap:7px}
+  .ks-lobby-panel .ks-name{padding:7px 10px;font-size:14.5px}
+  .ks-play-big{padding:9px 16px;font-size:31px}
+  .ks-garage-cats{top:23%}
+  .ks-garage-cats span{font-size:12px;padding:6px 12px}
+
+.ks-player-chip{top:calc(6px + env(safe-area-inset-top))}
+.ks-lobby-panel{width:min(24vh,196px)}
+.ks-board-row{font-size:10.5px}.ks-bullets i{width:12px;height:34px}
+.ks-steer-btn{bottom:20%}.ks-weapon-btn{top:22%}
+.ks-board-row{font-size:10px;line-height:1.2}
+.ks-bullets i{width:14px;height:40px}.ks-weapon-btn{right:calc(22px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}
+
+ .ks-home-left{top:15%;padding:7px;gap:6px}.ks-customize10{font-size:17px;padding:7px}.ks-signout10{font-size:15px;padding:6px}.ks-name10{font-size:14px}
+ .ks-news10{top:58%;padding-top:20px}.ks-news-row{font-size:10.5px;padding:5px 7px}
+ .ks-right10 span{min-width:138px;font-size:11px;padding-top:3px;padding-bottom:3px}.ks-pill-ico{width:25px;height:25px}
+ .ks-economy>span,.ks-eco-shop{font-size:11px;padding:3px 8px}
+ .ks-home-icons10 a,.ks-home-icons10 button{width:40px;height:40px}
+ .ks-steer-btn{bottom:18%}.ks-weapon-btn{top:21%}
+
+.ks-auth-modal{gap:5px;padding:9px 16px 8px;width:min(94vh,430px)}.ks-auth-title{font-size:24px}.ks-auth-sub{font-size:11px}.ks-auth-tabs button{padding:4px;font-size:13.5px}.ks-auth-btn{padding:6px;font-size:14px}.ks-auth-input{padding:6px 10px}.ks-auth-email-btn{padding:7px;font-size:15.5px}.ks-auth-note{font-size:10px}
+
+ .ks-title-line1{font-size:34px}.ks-title-line2{font-size:46px}
+ .ks-board-row{font-size:11.5px}
+ .ks-news-row{font-size:11px}
+ .ks-auth-title{font-size:27px}
+
+.ks-title10{top:9%}.ks-title-line1{font-size:36px}.ks-title-line2{font-size:47px}
+.ks-title10{top:3%}.ks-title-line1{font-size:33px}.ks-title-line2{font-size:44px}.ks-bullets i{width:17px;height:42px}
+.ks-title10{top:10%!important}.ks-title-line1{font-size:30px}.ks-title-line2{font-size:40px}
+.ks-title10{top:1%!important}.ks-title-line1{font-size:25px}.ks-title-line2{font-size:33px}.ks-bullets i{width:12px;height:31px}
+.ks-title10{top:1.5%!important}.ks-title-line1{font-size:33px}.ks-title-line2{font-size:44px}
+.ks-title10{top:6%!important}.ks-title-line1{font-size:29px}.ks-title-line2{font-size:38px}.ks-play10{font-size:38px;padding:6px 10px}
+.ks-title10{top:2%!important;left:56%}.ks-title-line1{font-size:25px}.ks-title-line2{font-size:36px}.ks-bullets i{width:14px;height:36px}
+.ks-title10{top:0.4%!important}.ks-title-line1{font-size:24px}.ks-title-line2{font-size:33px}
+.ks-title10{top:0.6%!important}.ks-title-line1{font-size:28px}.ks-title-line2{font-size:38px}
+.ks-logo22{top:4%;width:min(35vh,480px)}.ks-hero22{bottom:27.5%;width:min(24.5vh,370px)}
+
+ .ks-logo22{top:11%;width:min(25vh,390px)}
+ .ks-hero22{bottom:30%;width:min(27.5vh,410px)}
+ .ks-economy>span,.ks-eco-shop{font-size:13.5px;padding:5px 11px}
+ .ks-right10 span{min-width:182px;font-size:13.5px;padding-top:4px;padding-bottom:4px}
+ .ks-pill-ico{width:34px;height:34px}
+ .ks-brand10{font-size:17px}
+
+
+ .ks-logo22{top:0.6%;width:min(35vh,600px)}
+ .ks-hero22{bottom:28.5%;width:min(28vh,440px)}
+ .ks-economy>span,.ks-eco-shop{font-size:13px;padding:4px 10px}
+ .ks-right10 span{min-width:166px;font-size:13px}
+ .ks-pill-ico{width:36px;height:36px}
+ .ks-play10{font-size:36px;padding:6px 10px}
+
+.ks-logo22{top:7.5%}.ks-hero22{bottom:27%}.ks-signout10{font-size:14.5px}
+
+ .ks-logo22{top:5%;width:min(35vh,600px)}
+ .ks-hero22{bottom:24%;width:min(28vh,440px)}
+ .ks-news-row{font-size:10.5px;padding:5px 7px}
+ .ks-right10 span{min-width:172px;font-size:13.5px}
+ .ks-pill-ico{width:40px;height:40px}
+ .ks-play10{font-size:34px;padding:5px 10px}
+
+
+ .ks-logo22{top:3%;width:min(35vh,600px)}
+ .ks-hero22{bottom:25.5%;width:min(29vh,450px)}
+ .ks-economy>span,.ks-eco-shop{font-size:13px;padding:4px 10px}
+ .ks-right10{top:6%}
+ .ks-right10 span{min-width:166px;font-size:13px;padding-top:2px;padding-bottom:2px}
+ .ks-pill-ico{width:36px;height:36px}
+ .ks-steer-btn{bottom:19.5%}
+
+.ks-logo22{top:8%}.ks-hero22{bottom:21.5%;width:min(28vh,440px)}.ks-play10{font-size:33px;padding:4px 10px}
+.ks-g27-logo{height:40px}.ks-g27-banner{font-size:24px;padding:0 40px}.ks-g27-tabs{width:128px;gap:6px}.ks-g27-tabs button{font-size:14px;padding:5px 11px}.ks-g27-kart{max-height:34vw}.ks-g27-card img{height:40px}.ks-g27-select{font-size:27px;width:180px}.ks-g27-stats{width:164px;padding:10px 12px;gap:8px}
+
+ .ks-logo22{top:6%;width:min(37vh,620px)}
+ .ks-hero22{bottom:22%;width:min(31vh,470px)}
+ .ks-pill-ico{width:42px;height:42px}
+ .ks-g27-logo{height:56px}
+ .ks-g27-gear{width:46px;height:46px}
+ .ks-g27-banner{font-size:30px;padding:1px 22px;gap:12px}
+ .ks-g28-flag{width:50px;height:30px}
+ .ks-g27-kart{width:min(40vh,500px);max-height:40vw}
+ .ks-g27-platform{width:min(42vh,520px);height:50px;margin-top:-30px}
+ .ks-g27-card img{height:36px}
+
+
+ .ks-logo22{top:4%;width:min(36vh,610px)}
+ .ks-hero22{bottom:20.5%;width:min(29vh,450px)}
+ .ks-g27-kart{max-height:46vw}
+ .ks-g27-banner{margin-top:-10px}
+ .ks-g27-card{padding:4px 4px 3px}
+ .ks-g27-card img{height:32px}
+ .ks-g27-tabs button{padding:4px 11px}
+
+
+ .ks-logo22{top:3.4%;width:min(35vh,600px)}
+ .ks-hero22{bottom:23%;width:min(28vh,440px)}
+ .ks-pill-ico{width:42px;height:42px}
+ .ks-room29-card{padding:12px 16px}
+ .ks-room29-title{font-size:30px}
+ .ks-room29-slots{gap:7px}
+ .ks-room29-slot{padding:6px 9px}
+ .ks-room29-avatar{width:34px;height:34px}
+ .ks-room29-messages{min-height:70px;max-height:120px}
+ .ks-settings29{padding:13px 17px}
+ .ks-settings29-row{padding:7px 11px}
+ .ks-result29{padding:18px 20px 13px}
+ .ks-result29-eyebrow{margin-top:24px}
+ .ks-result29-podium{margin-top:10px}
+ .ks-result29-pod{padding-top:9px}
+ .ks-result29-first{padding-top:16px}
+ .ks-result29-list .ks-result-row{padding:5px 11px}
+
+
+ .ks-logo22{top:5.2%}
+ .ks-hero22{bottom:22%}
+ .ks-room29{padding:8px}
+ .ks-room29-card{padding:10px 16px}
+ .ks-room29-title{font-size:27px}
+ .ks-room29-sub{font-size:12px}
+ .ks-room29-code b{font-size:22px}
+ .ks-room29-grid{margin-top:8px;gap:14px}
+ .ks-room29-sec{margin-bottom:6px;font-size:13.5px}
+ .ks-room29-slots{gap:6px}
+ .ks-room29-slot{padding:5px 9px}
+ .ks-room29-avatar{width:31px;height:31px;font-size:16px}
+ .ks-room29-pname b{font-size:13.5px}
+ .ks-room29-start{margin-top:8px;font-size:21px;padding:7px}
+ .ks-room29-chat{padding:10px}
+ .ks-room29-messages{min-height:58px;max-height:96px}
+ .ks-room29-chatrow input{padding:7px 10px}
+ .ks-room29-leave{margin-top:6px}
+ .ks-settings29{padding:11px 17px}
+ .ks-settings29-emblem{width:46px;height:46px}
+ .ks-settings29-rows{gap:7px;margin-top:9px}
+ .ks-settings29-row{padding:6px 11px}
+ .ks-settings29-ico{width:35px;height:35px}
+ .ks-settings29-label b{font-size:13.5px}
+ .ks-settings29-label small{font-size:11px}
+ .ks-settings29-back{margin-top:9px;padding:7px 20px;font-size:17px}
+ .ks-result29{padding:14px 20px 11px}
+ .ks-result29-trophy{width:58px;height:58px;transform:translate(-50%,-30%)}
+ .ks-result29-eyebrow{margin-top:18px}
+ .ks-result29-title{font-size:40px}
+ .ks-result29-pos{margin-top:5px;padding:3px 13px;font-size:13px}
+ .ks-result29-podium{margin-top:9px;gap:9px}
+ .ks-result29-pod{padding:8px 6px 7px}
+ .ks-result29-first{padding-top:12px}
+ .ks-result29-avatar{width:40px;height:40px;font-size:18px}
+ .ks-result29-first .ks-result29-avatar{width:48px;height:48px}
+ .ks-result29-stats{margin-top:9px;gap:8px}
+ .ks-result29-stats span{padding:5px}
+ .ks-result29-stats b{font-size:19px}
+ .ks-result29-list{margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+ .ks-result29-list .ks-result-row{padding:4px 10px;font-size:13.5px}
+ .ks-result29-actions{margin-top:10px}
+ .ks-result29-again{font-size:20px;padding:8px 26px}
+ .ks-result29-menu{font-size:18px;padding:8px 24px}
+
+
+ .ks-room29-head{align-items:center}
+ .ks-room29-eyebrow{font-size:9.5px}
+ .ks-room29-title{font-size:24px}
+ .ks-room29-sub{display:none}
+ .ks-room29-code{padding:5px 13px}
+ .ks-room29-code b{font-size:20px}
+ .ks-room29-code small{display:none}
+ .ks-room29-grid{margin-top:6px}
+ .ks-room29-slot{padding:4px 8px}
+ .ks-room29-avatar{width:28px;height:28px;font-size:14px;border-width:2px}
+ .ks-room29-pname{flex-direction:row;align-items:center;gap:7px}
+ .ks-room29-pname small{font-size:9px}
+ .ks-room29-status{margin-top:6px;font-size:12px}
+ .ks-room29-start{margin-top:6px;font-size:19px;padding:6px}
+ .ks-room29-messages{min-height:48px;max-height:78px}
+ .ks-settings29-rows{gap:6px;margin-top:7px}
+ .ks-settings29-row{padding:5px 10px}
+ .ks-settings29-ico{width:31px;height:31px;border-radius:10px}
+ .ks-settings29-label small{display:none}
+ .ks-settings29-mute{padding:7px}
+ .ks-settings29-back{margin-top:7px;padding:6px 18px}
+ .ks-result29{padding:12px 18px 10px}
+ .ks-result29-trophy{width:50px;height:50px;border-width:4px}
+ .ks-result29-eyebrow{margin-top:14px;font-size:9.5px}
+ .ks-result29-title{font-size:34px}
+ .ks-result29-podium{margin-top:7px}
+ .ks-result29-pod{padding:6px 6px 5px}
+ .ks-result29-first{padding-top:9px}
+ .ks-result29-avatar{width:34px;height:34px;font-size:16px;border-width:3px}
+ .ks-result29-first .ks-result29-avatar{width:42px;height:42px}
+ .ks-result29-pod b{font-size:13.5px}
+ .ks-result29-pod small{font-size:11px}
+ .ks-result29-stats{margin-top:7px}
+ .ks-result29-stats span{padding:4px;flex-direction:row;justify-content:center;gap:6px}
+ .ks-result29-stats b{font-size:17px}
+ .ks-result29-list{margin-top:7px;gap:4px}
+ .ks-result29-list .ks-result-row{padding:3px 10px;font-size:12.5px}
+ .ks-result29-actions{margin-top:8px}
+ .ks-result29-again{font-size:18px;padding:7px 24px}
+ .ks-result29-menu{font-size:16px;padding:7px 22px}
+
+
+ .ks-result29-list{display:none}
+ .ks-settings29-rows{display:grid;grid-template-columns:1fr 1fr}
+ .ks-settings29-row{grid-column:1/-1}
+ .ks-settings29-row:nth-child(4),.ks-settings29-row:nth-child(5){grid-column:auto}
+ .ks-settings29-mute{grid-column:1/2}
+ .ks-settings29-back{grid-column:2/3;margin-top:0;justify-content:center}
+ .ks-settings29-label{min-width:0}
+ .ks-settings29-row select{flex:1;min-width:0}
+ .ks-settings29-diff{flex-wrap:nowrap}
+ .ks-settings29-diff .ks-diff{padding:5px 8px;font-size:12px}
+
+
+ .ks-weapon-btn{top:17.5%;width:min(13vh,26vw,118px);height:min(13vh,26vw,118px)}
+ .ks-steer-btn{bottom:15.5%;height:min(26vw,16.5vh)}
+ .ks-result29{padding-top:38px}
+ .ks-result29-trophy{width:54px;height:54px}
+ .ks-hero22{bottom:25%}
+ .ks-g27-kart{max-height:47vw}
+ .ks-map30{font-size:12.5px;padding:6px 9px}
+
+
+ .ks-hero22{bottom:27%;width:min(26vh,420px)}
+ .ks-news-row{font-size:10.5px;padding:5px 7px}
+ .ks-pill-ico{width:44px;height:44px;margin-left:-33px}
+ .ks-pill-ico svg{width:30px;height:30px}
+ .ks-g27-kart{max-height:48vw}
+ .ks-result31-kart{max-height:52px}
+ .ks-result29-first .ks-result31-kart{max-height:62px}
+
+.ks-right10{top:14.5%;gap:4px}.ks-pill-ico{width:40px;height:40px}.ks-pill-ico svg{width:27px;height:27px}
+
+ .ks-right10{top:12%;gap:3px}
+ .ks-right10 span{font-size:12px;padding-top:2px;padding-bottom:2px}
+ .ks-pill-ico{width:36px;height:36px;margin-left:-28px}
+ .ks-pill-ico svg{width:24px;height:24px}
+ .ks-g27-name{position:relative;z-index:3;margin-top:14px;text-shadow:0 2px 0 rgba(4,32,96,.8)}
+
+
+ .ks-logo22{top:2.5%;width:min(29vh,360px)}
+ .ks-hero22{bottom:25%;width:min(22vh,260px)}
+ .ks-economy{transform:scale(.78);transform-origin:top left}
+ .ks-home-left{top:14%;width:20%;padding:6px;gap:5px}
+ .ks-news10{width:21%;bottom:2%}
+ .ks-news-row{font-size:9.5px;padding:4px 6px}
+ .ks-right10{top:11%;gap:3px}
+ .ks-right10 span{font-size:11px;padding-top:2px;padding-bottom:2px}
+ .ks-pill-ico{width:32px;height:32px;margin-left:-24px}
+ .ks-pill-ico svg{width:21px;height:21px}
+ .ks-play10{font-size:27px;padding:3px 8px}
+ .ks-steer-btn{width:min(13vh,24vw);height:min(19vw,12vh)}
+ .ks-auth-modal{width:min(94vh,400px);max-height:94dvw}
+ .ks-toast{top:9%;font-size:14px}
+
 }
 `;

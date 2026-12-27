@@ -109,6 +109,9 @@ class MiniMqtt {
 }
 type Member = { id: string; name: string; seat: number };
 type Screen = "menu" | "setup" | "room" | "play" | "winner" | "snakes";
+type ChatMsg = { id: string; from: string; name: string; color: number; text: string };
+type SaveData = { kind: "ludo" | "snakes"; mode: Mode; count: number; quick: boolean; diff: string; game?: Game; sGame?: SnakeGame; online?: { role: "host" | "guest"; code: string; seat: number; name: string; members: Member[] } | null; ts: number };
+const SAVE_KEY = "playridge:ludo-save";
 type SnakePlayer = { color: number; name: string; kind: "human" | "bot"; pos: number; rank: number };
 type SnakeGame = { players: SnakePlayer[]; turn: number; dice: number; phase: "roll" | "anim" | "over"; msg: string; rolling: boolean };
 const SNAKES: Record<number, number> = { 16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78 };
@@ -192,6 +195,12 @@ export default function LudoRidge() {
   const [coins, setCoins] = useState(1250);
   const coinsRef = useRef(1250);
   const [toast, setToast] = useState("");
+  const [chat, setChat] = useState<ChatMsg[]>([]);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatUnread, setChatUnread] = useState(0);
+  const [chatInput, setChatInput] = useState("");
+  const chatOpenRef = useRef(false);
+  const [resumeSave, setResumeSave] = useState<SaveData | null>(null);
   const [snakeScreen, setSnakeScreen] = useState<"setup" | "room" | "play" | "winner">("setup");
   const [sMode, setSMode] = useState<Mode>("computer");
   const [sCount, setSCount] = useState(4);
@@ -221,10 +230,22 @@ export default function LudoRidge() {
   useEffect(() => {
     try { localStorage.setItem("kp:muted", "1"); setMuted(localStorage.getItem("playridge:ludo-muted") === "1");
       const c = parseInt(localStorage.getItem("playridge:ludo-coins") || "1250", 10);
-      if (!isNaN(c)) { coinsRef.current = c; setCoins(c); } } catch {}
+      if (!isNaN(c)) { coinsRef.current = c; setCoins(c); }
+      const sv = readSave(); if (sv) setResumeSave(sv);
+    } catch {}
     silence();
   }, []);
   useEffect(() => { mutedRef.current = muted; try { localStorage.setItem("playridge:ludo-muted", muted ? "1" : "0"); } catch {} }, [muted]);
+  useEffect(() => { chatOpenRef.current = chatOpen; if (chatOpen) setChatUnread(0); }, [chatOpen]);
+  const readSave = (): SaveData | null => { try { const raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; const d = JSON.parse(raw); if (!d || (d.kind !== "ludo" && d.kind !== "snakes")) return null; if (d.kind === "ludo" && (!d.game || d.game.phase === "over")) return null; if (d.kind === "snakes" && (!d.sGame || d.sGame.phase === "over")) return null; return d; } catch { return null; } };
+  const clearSave = () => { try { localStorage.removeItem(SAVE_KEY); } catch {} };
+  const writeSave = (d: SaveData) => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(d)); } catch {} };
+  const normGame = (g: Game): Game => ({ ...g, rolling: false, blast: null, phase: g.phase === "anim" ? "roll" : g.phase, movable: g.phase === "move" ? g.movable : [] });
+  const normSnake = (g: SnakeGame): SnakeGame => ({ ...g, rolling: false, phase: g.phase === "anim" ? "roll" : g.phase });
+  const pushChat = (m: ChatMsg, mine: boolean) => {
+    setChat((prev) => prev.some((x) => x.id === m.id) ? prev : [...prev.slice(-49), m]);
+    if (!mine && !chatOpenRef.current) setChatUnread((n) => Math.min(99, n + 1));
+  };
 
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const playSfx = useCallback((name: string, vol = 0.9) => {
@@ -279,6 +300,21 @@ export default function LudoRidge() {
     coinsRef.current += n; setCoins(coinsRef.current);
     try { localStorage.setItem("playridge:ludo-coins", String(coinsRef.current)); } catch {}
   }, []);
+  /* --- Resume save: continuously persist unfinished game --- */
+  useEffect(() => {
+    if (screen !== "play" || !game) return;
+    if (game.phase === "over") { clearSave(); return; }
+    const on = onlineRef.current;
+    writeSave({ kind: "ludo", mode, count: game.players.length, quick, diff, game: normGame(gameRef.current || game),
+      online: on ? { role: on.role, code: on.code, seat: mySeat, name: myName, members: on.members } : null, ts: Date.now() });
+  }, [game, screen, mode, quick, diff, mySeat, myName, members]);
+  useEffect(() => {
+    if (screen !== "snakes" || snakeScreen !== "play" || !sGame) return;
+    if (sGame.phase === "over") { clearSave(); return; }
+    const on = sOnlineRef.current;
+    writeSave({ kind: "snakes", mode: sMode, count: sGame.players.length, quick: false, diff, sGame: normSnake(sGameRef.current || sGame),
+      online: on ? { role: on.role, code: on.code, seat: sSeat, name: myName, members: on.members } : null, ts: Date.now() });
+  }, [sGame, screen, snakeScreen, sMode, diff, sSeat, myName, sMembers]);
   const colorsFor = (n: number) => (n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3]);
   const startGame = useCallback((m: Mode, n: number, q: boolean, allBots = false) => {
     const cols = colorsFor(n);
@@ -481,12 +517,12 @@ export default function LudoRidge() {
       return () => clearTimeout(t);
     }
   }, [sGame, screen, snakeScreen, snakeRoll]);
-  const connectSnakes = (role: "host" | "guest", code: string) => {
+  const connectSnakes = (role: "host" | "guest", code: string, resume?: { members: Member[]; seat: number; name: string }) => {
     sOnlineRef.current?.mqtt.close();
     const mqtt = new MiniMqtt();
-    const me: Member = { id: myId(), name: myName.trim() || "Player", seat: 0 };
-    sOnlineRef.current = { role, code, myId: me.id, mqtt, members: role === "host" ? [me] : [], started: false };
-    setSMembers(role === "host" ? [me] : []); setSSeat(0); setSStatus("Connecting…");
+    const me: Member = { id: myId(), name: (resume?.name || myName).trim() || "Player", seat: resume?.seat ?? 0 };
+    sOnlineRef.current = { role, code, myId: me.id, mqtt, members: resume ? resume.members : role === "host" ? [me] : [], started: !!resume };
+    setSMembers(sOnlineRef.current.members); setSSeat(resume?.seat ?? 0); setSStatus("Connecting…");
     mqtt.onFail = () => setSStatus("Connection failed");
     mqtt.onOpen = () => {
       mqtt.subscribe(`playridge/snakes/${code}/msg`);
@@ -501,6 +537,7 @@ export default function LudoRidge() {
     mqtt.onMsg = (_t, payload) => {
       let m: any; try { m = JSON.parse(payload); } catch { return; }
       const on = sOnlineRef.current; if (!on) return;
+      if (m.type === "chat" && m.msg) { pushChat(m.msg, m.msg.from === on.myId); return; }
       if (on.role === "host") {
         if (m.type === "join") {
           const ex = on.members.find((x) => x.id === m.id);
@@ -602,18 +639,19 @@ export default function LudoRidge() {
     const on = onlineRef.current; if (!on) return;
     on.mqtt.publish(`playridge/ludo/${on.code}/msg`, JSON.stringify({ type: "lobby", members: on.members }));
   };
-  const connectOnline = (role: "host" | "guest", code: string) => {
+  const connectOnline = (role: "host" | "guest", code: string, resume?: { members: Member[]; seat: number; name: string }) => {
     onlineRef.current?.mqtt.close();
     const mqtt = new MiniMqtt();
-    const me: Member = { id: myId(), name: myName.trim() || "Player", seat: 0 };
-    onlineRef.current = { role, code, myId: me.id, mqtt, members: role === "host" ? [me] : [], started: false };
-    setMembers(role === "host" ? [me] : []);
-    setMySeat(0);
+    const me: Member = { id: myId(), name: (resume?.name || myName).trim() || "Player", seat: resume?.seat ?? 0 };
+    onlineRef.current = { role, code, myId: me.id, mqtt, members: resume ? resume.members : role === "host" ? [me] : [], started: !!resume };
+    setMembers(onlineRef.current.members);
+    setMySeat(resume?.seat ?? 0);
     setOnlineStatus("Connecting…");
     mqtt.onFail = () => setOnlineStatus("Connection failed");
     mqtt.onOpen = () => {
       mqtt.subscribe(`playridge/ludo/${code}/msg`);
       setOnlineStatus(role === "host" ? "Room ready" : "Joining…");
+      if (role === "host" && resume && gameRef.current) mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "state", game: gameRef.current }));
       if (role === "guest") {
         const sendJoin = () => mqtt.publish(`playridge/ludo/${code}/msg`, JSON.stringify({ type: "join", id: me.id, name: me.name }));
         sendJoin();
@@ -628,6 +666,7 @@ export default function LudoRidge() {
     mqtt.onMsg = (_topic, payload) => {
       let m: any; try { m = JSON.parse(payload); } catch { return; }
       const on = onlineRef.current; if (!on) return;
+      if (m.type === "chat" && m.msg) { pushChat(m.msg, m.msg.from === on.myId); return; }
       if (on.role === "host") {
         if (m.type === "join") {
           const existing = on.members.find((x) => x.id === m.id);
@@ -711,6 +750,33 @@ export default function LudoRidge() {
     const on = onlineRef.current;
     if (on) { on.mqtt.publish(`playridge/ludo/${on.code}/msg`, JSON.stringify({ type: "leave", from: on.myId })); on.mqtt.close(); onlineRef.current = null; }
   };
+
+  const sendChat = (text: string) => {
+    const t = text.trim().slice(0, 120); if (!t) return;
+    const isSnake = screen === "snakes";
+    const on = isSnake ? sOnlineRef.current : onlineRef.current; if (!on) return;
+    const seat = isSnake ? sSeat : mySeat;
+    const players = isSnake ? sGameRef.current?.players : gameRef.current?.players;
+    const msg: ChatMsg = { id: Math.random().toString(36).slice(2, 10), from: on.myId, name: myName.trim() || "Player", color: players?.[seat]?.color ?? 0, text: t };
+    pushChat(msg, true); setChatInput("");
+    on.mqtt.publish(`playridge/${isSnake ? "snakes" : "ludo"}/${on.code}/msg`, JSON.stringify({ type: "chat", msg }));
+  };
+  const doResume = () => {
+    const sv = resumeSave; if (!sv) return;
+    setResumeSave(null); setChat([]); setChatUnread(0); busyRef.current = false; sBusyRef.current = false;
+    if (sv.kind === "ludo" && sv.game) {
+      setMode(sv.mode); setCount(sv.count); setQuick(sv.quick); setDiff(sv.diff);
+      setGame(normGame(sv.game)); setPaused(false); setTimer(30); setScreen("play");
+      if (sv.online) { setMyName(sv.online.name); setRoomCode(sv.online.code); connectOnline(sv.online.role, sv.online.code, { members: sv.online.members, seat: sv.online.seat, name: sv.online.name }); }
+    } else if (sv.kind === "snakes" && sv.sGame) {
+      setSMode(sv.mode); setSCount(sv.count);
+      setSGame(normSnake(sv.sGame)); setSnakeScreen("play"); setScreen("snakes");
+      if (sv.online) { setMyName(sv.online.name); setSCode(sv.online.code); connectSnakes(sv.online.role, sv.online.code, { members: sv.online.members, seat: sv.online.seat, name: sv.online.name }); }
+    }
+    sfx.button();
+  };
+  const declineResume = () => { clearSave(); setResumeSave(null); setScreen("menu"); sfx.button(); };
+  const goMenuWithSave = () => { const sv = readSave(); setScreen("menu"); if (sv) setResumeSave(sv); };
 
   const cellClass = (r: number, c: number) => {
     if (r < 6 && c < 6) return "yard yard0";
@@ -885,6 +951,7 @@ export default function LudoRidge() {
           <div className="lr-topbar">
             <Link href="/" className="lr-iconbtn" aria-label="PlayRidge home">‹</Link>
             <span className="lr-toptitle">LUDO RIDGE</span>
+            <button className="lr-iconbtn" aria-label="Music on off" onClick={() => setMuted(!muted)}>{muted ? "🔕" : "🔔"}</button>
             {coinPill()}
           </div>
           <div className="lr-logo">
@@ -1009,7 +1076,7 @@ export default function LudoRidge() {
       {(screen === "play" || screen === "winner") && game && (
         <div className="lr-screen lr-play">
           <div className="lr-topbar">
-            <button className="lr-iconbtn" aria-label="Back to menu" onClick={() => setScreen("menu")}>‹</button>
+            <button className="lr-iconbtn" aria-label="Back to menu" onClick={goMenuWithSave}>‹</button>
             <span className="lr-toptitle">{mode === "online" ? "LUDO • ONLINE" : mode === "friends" ? "LUDO • FRIENDS" : "LUDO • COMPUTER"}</span>
             {coinPill()}
           </div>
@@ -1026,7 +1093,7 @@ export default function LudoRidge() {
             {ludoDiceBay(game.players.length > 2 ? 2 : 1)}
           </div>
           <div className="lr-bannerrow">
-            <button className="lr-iconbtn" aria-label="Pause" onClick={() => setPaused(true)}>💬</button>
+            <button className="lr-iconbtn lr-chatbtn" aria-label={onlineRef.current ? "Chat" : "Pause"} onClick={() => onlineRef.current ? setChatOpen(true) : setPaused(true)}>{onlineRef.current ? "💬" : "⏸"}{onlineRef.current && chatUnread > 0 && <span className="lr-badge">{chatUnread}</span>}</button>
             <div className="lr-msg">{game.msg}</div>
             <button className="lr-iconbtn" aria-label="Sound" onClick={() => setMuted(!muted)}>{muted ? "🔕" : "🔊"}</button>
           </div>
@@ -1036,7 +1103,7 @@ export default function LudoRidge() {
       {screen === "snakes" && (
         <div className="lr-screen lr-play">
           <div className="lr-topbar">
-            <button className="lr-iconbtn" aria-label="Back" onClick={() => { leaveSnakes(); setScreen("menu"); }}>‹</button>
+            <button className="lr-iconbtn" aria-label="Back" onClick={() => { if (snakeScreen === "play") { goMenuWithSave(); } else { leaveSnakes(); setScreen("menu"); } }}>‹</button>
             <span className="lr-toptitle">{sMode === "online" ? "SNAKES • ONLINE" : "SNAKES • RACE TO 100"}</span>
             {coinPill()}
           </div>
@@ -1149,7 +1216,7 @@ export default function LudoRidge() {
               {snakeDiceBay(sGame.players.length > 2 ? 2 : 1)}
             </div>
             <div className="lr-bannerrow">
-              <button className="lr-iconbtn" aria-label="Menu" onClick={() => { leaveSnakes(); setScreen("menu"); }}>💬</button>
+              <button className="lr-iconbtn lr-chatbtn" aria-label={sOnlineRef.current ? "Chat" : "Menu"} onClick={() => sOnlineRef.current ? setChatOpen(true) : goMenuWithSave()}>{sOnlineRef.current ? "💬" : "⌂"}{sOnlineRef.current && chatUnread > 0 && <span className="lr-badge">{chatUnread}</span>}</button>
               <div className="lr-msg">{sGame.msg}</div>
               <button className="lr-iconbtn" aria-label="Sound" onClick={() => setMuted(!muted)}>{muted ? "🔕" : "🔊"}</button>
             </div>
@@ -1175,6 +1242,45 @@ export default function LudoRidge() {
             <button className="lr-bigbtn" onClick={() => { sfx.button(); if (sOnlineRef.current) { leaveSnakes(); setSnakeScreen("setup"); } else startSnakes(sMode, sGame.players.length); }}>↻ Play Again</button>
             <button className="lr-ghostbtn" onClick={() => { leaveSnakes(); setScreen("menu"); }}>Menu</button>
             <Link href="/" className="lr-ghostbtn">⌂ PlayRidge Home</Link>
+          </div>
+        </div>
+      )}
+
+      {resumeSave && screen === "menu" && (
+        <div className="lr-overlay lr-resume">
+          <div className="lr-sheet">
+            <div style={{fontSize:44}}>🎲</div>
+            <h2>Resume game?</h2>
+            <p className="lr-note">{resumeSave.kind === "snakes" ? "Snakes" : "Ludo"} • {resumeSave.online ? `Online • ${resumeSave.online.code}` : resumeSave.mode === "friends" ? "Friends" : "Computer"}</p>
+            <button className="lr-bigbtn" onClick={doResume}>▶ Yes, Resume</button>
+            <button className="lr-ghostbtn" onClick={declineResume}>No</button>
+          </div>
+        </div>
+      )}
+
+      {chatOpen && (
+        <div className="lr-overlay lr-chatoverlay" onClick={() => setChatOpen(false)}>
+          <div className="lr-sheet lr-chat" onClick={(e) => e.stopPropagation()}>
+            <div className="lr-chathead"><b>💬 Chat</b><button className="lr-iconbtn" aria-label="Close chat" onClick={() => setChatOpen(false)}>✕</button></div>
+            <div className="lr-chatlist">
+              {chat.length === 0 && <p className="lr-note">👋</p>}
+              {chat.map((m) => (
+                <div key={m.id} className={"lr-chatmsg" + (m.name === (myName.trim() || "Player") ? " mine" : "")}>
+                  <span className="lr-chatdot" style={{ background: COLORS[m.color]?.main || "#888" }} />
+                  <span><b>{m.name}</b> {m.text}</span>
+                </div>
+              ))}
+            </div>
+            <div className="lr-quickchat">
+              {["👋", "😂", "😎", "🔥", "Good luck!", "Nice move!", "Hurry up!", "Well played!"].map((q) => (
+                <button key={q} onClick={() => sendChat(q)}>{q}</button>
+              ))}
+            </div>
+            <div className="lr-joinrow">
+              <input value={chatInput} onChange={(e) => setChatInput(e.target.value)} placeholder="Message" maxLength={120} aria-label="Chat message"
+                onKeyDown={(e) => { if (e.key === "Enter") sendChat(chatInput); }} style={{ letterSpacing: "normal", textTransform: "none" }} />
+              <button className="lr-joinbtn" onClick={() => sendChat(chatInput)}>Send</button>
+            </div>
           </div>
         </div>
       )}
@@ -1501,4 +1607,18 @@ body:has(.lr) header,body:has(.lr) nav,body:has(.lr) footer,body:has(.lr) .botto
 @keyframes lrFaceScroll{0%{transform:rotate(-7deg) scale(1.04)}50%{transform:rotate(7deg) scale(.96)}100%{transform:rotate(-7deg) scale(1.04)}}
 @media(max-width:380px){.lr-dicebay,.lr-sidedice{width:52px;height:52px}.lr-avatar{width:28px;height:28px}.lr-pinfo b{font-size:13.5px}.lr-pinfo small{font-size:9.5px;letter-spacing:0}}
 @media(min-width:768px){.lr-dicebay,.lr-sidedice{width:60px;height:60px}}
-`;
+
+.lr-chatbtn{position:relative}
+.lr-badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#ff405c;color:#fff;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box}
+.lr-resume{z-index:80}
+.lr-chatoverlay{z-index:85;align-items:flex-end;padding:0}
+.lr-chat{width:min(520px,100%);max-height:72dvh;border-radius:26px 26px 0 0;text-align:left}
+.lr-chathead{display:flex;align-items:center;justify-content:space-between;font-size:20px;margin-bottom:10px}
+.lr-chatlist{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:120px;max-height:38dvh;padding:4px 2px}
+.lr-chatmsg{display:flex;gap:8px;align-items:flex-start;background:rgba(255,255,255,.08);border-radius:14px;padding:9px 11px;font-size:15px;line-height:1.35;word-break:break-word}
+.lr-chatmsg.mine{background:rgba(163,230,53,.2)}
+.lr-chatdot{width:12px;height:12px;border-radius:50%;flex:none;margin-top:4px;border:2px solid #fff}
+.lr-quickchat{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.lr-quickchat button{border:1px solid rgba(255,210,80,.55);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:7px 12px;font-size:14px;font-weight:700;cursor:pointer}
+`
+

@@ -364,9 +364,9 @@ export default function LudoRidge() {
     patch((x) => { x.rolling = true; x.msg = pl.name; });
     sfx.dice();
     const t0 = Date.now();
-    while (Date.now() - t0 < (fastRef.current ? 60 : 620)) {
+    while (Date.now() - t0 < (fastRef.current ? 60 : 700)) {
       patch((x) => { x.dice = 1 + Math.floor(Math.random() * 6); });
-      await sleep(75);
+      await sleep(60);
     }
     const dice = 1 + Math.floor(Math.random() * 6);
     patch((x) => { x.dice = dice; x.rolling = false; });
@@ -422,9 +422,9 @@ export default function LudoRidge() {
     patchSnake((x) => { x.rolling = true; x.phase = "anim"; x.msg = pl.name; });
     sfx.dice();
     const t0 = Date.now();
-    while (Date.now() - t0 < (fastRef.current ? 50 : 600)) {
+    while (Date.now() - t0 < (fastRef.current ? 50 : 700)) {
       patchSnake((x) => { x.dice = 1 + Math.floor(Math.random() * 6); });
-      await sleep(75);
+      await sleep(60);
     }
     const dice = 1 + Math.floor(Math.random() * 6);
     patchSnake((x) => { x.dice = dice; x.rolling = false; });
@@ -795,12 +795,6 @@ export default function LudoRidge() {
         {active && pl.kind === "human" && (
           <svg className="lr-ring" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" className="ring-bg" /><circle cx="18" cy="18" r="15" className="ring-fg" style={{ strokeDashoffset: 94 * (1 - timer / 30), stroke: timer <= 8 ? "#ff405c" : "#a3e635" }} /></svg>
         )}
-        <span className="lr-diceslot">{active ? (
-          <button className={"lr-carddice" + (game.rolling ? " rolling" : "") + (game.phase === "roll" && pl.kind === "human" && (!onlineRef.current || game.turn === mySeat) ? " ready" : "")}
-            aria-label="Roll dice" onClick={rollAction}>{diceFace(game.dice)}</button>
-        ) : (
-          <img className="lr-ptoken" src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}.webp`} alt="" />
-        )}</span>
       </div>
     );
   };
@@ -828,10 +822,46 @@ export default function LudoRidge() {
   };
 
 
+  /* Dice lives OUTSIDE the card, in a fixed bay at the player's own side
+     (Ludo King style). Every corner reserves its bay, so the dice moving
+     between players never shifts the layout. */
+  const ludoDiceBay = (pi: number | null) => {
+    const pl = pi === null || !game ? null : game.players[pi];
+    if (!pl || pi === null || !game) return <span className="lr-dicebay" aria-hidden="true" />;
+    const active = game.turn === pi && game.phase !== "over";
+    const ready = active && game.phase === "roll" && pl.kind === "human" && (!onlineRef.current || game.turn === mySeat);
+    return (
+      <span className={"lr-dicebay" + (active ? " on" : "")} style={{ ["--pc" as string]: COLORS[pl.color].main }}>
+        {active ? (
+          <button className={"lr-sidedice" + (game.rolling ? " rolling" : "") + (ready ? " ready" : "")}
+            aria-label={`${pl.name} dice`} onClick={rollAction}>{diceFace(game.dice)}</button>
+        ) : (
+          <img className="lr-ptoken" src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}.webp`} alt="" />
+        )}
+      </span>
+    );
+  };
+  const snakeDiceBay = (pi: number | null) => {
+    const pl = pi === null || !sGame ? null : sGame.players[pi];
+    if (!pl || pi === null || !sGame) return <span className="lr-dicebay" aria-hidden="true" />;
+    const active = sGame.turn === pi && sGame.phase !== "over";
+    const canRoll = active && pl.kind === "human" && sGame.phase === "roll" && (!sOnlineRef.current || pi === sSeat);
+    return (
+      <span className={"lr-dicebay" + (active ? " on" : "")} style={{ ["--pc" as string]: COLORS[pl.color].main }}>
+        {active ? (
+          <button className={"lr-sidedice" + (sGame.rolling ? " rolling" : "") + (canRoll ? " ready" : "")} aria-label={`${pl.name} dice`}
+            onClick={() => { if (!canRoll) return; if (sOnlineRef.current?.role === "guest") sOnlineRef.current.mqtt.publish(`playridge/snakes/${sOnlineRef.current.code}/msg`, JSON.stringify({ type: "action", from: sOnlineRef.current.myId, kind: "roll" })); else snakeRoll(); }}>{diceFace(sGame.dice)}</button>
+        ) : (
+          <img className="lr-ptoken" src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}.webp`} alt="" />
+        )}
+      </span>
+    );
+  };
+  const emptyCard = <div className="lr-pcard lr-empty" aria-hidden="true" />;
+
   const snakeCard = (pl: SnakePlayer, pi: number) => {
     if (!sGame) return null;
     const active = sGame.turn === pi && sGame.phase !== "over";
-    const canRoll = active && pl.kind === "human" && sGame.phase === "roll" && (!sOnlineRef.current || pi === sSeat);
     return (
       <div key={pi} className={"lr-pcard" + (active ? " active" : "")}>
         <span className="lr-pbar" style={{ background: COLORS[pl.color].main }} />
@@ -840,12 +870,6 @@ export default function LudoRidge() {
           <b>{pl.name}{pl.rank ? ` · #${pl.rank}` : ""}</b>
           <small>{`At ${pl.pos}`}</small>
         </div>
-        <span className="lr-diceslot">{active ? (
-          <button className={"lr-carddice" + (sGame.rolling ? " rolling" : "") + (canRoll ? " ready" : "")} aria-label="Roll dice"
-            onClick={() => { if (!canRoll) return; if (sOnlineRef.current?.role === "guest") sOnlineRef.current.mqtt.publish(`playridge/snakes/${sOnlineRef.current.code}/msg`, JSON.stringify({ type: "action", from: sOnlineRef.current.myId, kind: "roll" })); else snakeRoll(); }}>{diceFace(sGame.dice)}</button>
-        ) : (
-          <img className="lr-ptoken" src={`/ludo/token-${COLORS[pl.color].name.toLowerCase()}.webp`} alt="" />
-        )}</span>
       </div>
     );
   };
@@ -990,11 +1014,16 @@ export default function LudoRidge() {
             {coinPill()}
           </div>
           <div className="lr-cards">
-            {game.players.slice(0, 2).map((pl, i) => playerCard(pl, i))}
+            {ludoDiceBay(0)}{playerCard(game.players[0], 0)}
+            {game.players.length > 2 ? playerCard(game.players[1], 1) : emptyCard}
+            {ludoDiceBay(game.players.length > 2 ? 1 : null)}
           </div>
           {renderBoard()}
           <div className="lr-cards">
-            {game.players.length > 2 ? game.players.slice(2).map((pl, i) => playerCard(pl, i + 2)) : <><div className="lr-pcard lr-empty" /><div className="lr-pcard lr-empty" /></>}
+            {ludoDiceBay(game.players.length > 3 ? 3 : null)}
+            {game.players.length > 3 ? playerCard(game.players[3], 3) : emptyCard}
+            {playerCard(game.players[game.players.length > 2 ? 2 : 1], game.players.length > 2 ? 2 : 1)}
+            {ludoDiceBay(game.players.length > 2 ? 2 : 1)}
           </div>
           <div className="lr-bannerrow">
             <button className="lr-iconbtn" aria-label="Pause" onClick={() => setPaused(true)}>💬</button>
@@ -1069,7 +1098,11 @@ export default function LudoRidge() {
           )}
 
           {(snakeScreen === "play" || snakeScreen === "winner") && sGame && (<>
-            <div className="lr-cards">{sGame.players.slice(0, 2).map((pl, i) => snakeCard(pl, i))}</div>
+            <div className="lr-cards">
+              {snakeDiceBay(0)}{snakeCard(sGame.players[0], 0)}
+              {sGame.players.length > 2 ? snakeCard(sGame.players[1], 1) : emptyCard}
+              {snakeDiceBay(sGame.players.length > 2 ? 1 : null)}
+            </div>
             <div className="lr-snakeboard">
               {Array.from({ length: 100 }, (_, i) => {
                 const rowTop = Math.floor(i / 10), col = i % 10;
@@ -1109,7 +1142,12 @@ export default function LudoRidge() {
                   style={{ width: same > 1 ? "6.2cqw" : "7.8cqw", ["--x" as string]: tx, ["--y" as string]: y, ["--lift" as string]: y < 12 ? "52%" : "86%", zIndex: 10 + pi }} />;
               })}
             </div>
-            <div className="lr-cards">{sGame.players.length > 2 ? sGame.players.slice(2).map((pl, i) => snakeCard(pl, i + 2)) : <><div className="lr-pcard lr-empty" /><div className="lr-pcard lr-empty" /></>}</div>
+            <div className="lr-cards">
+              {snakeDiceBay(sGame.players.length > 3 ? 3 : null)}
+              {sGame.players.length > 3 ? snakeCard(sGame.players[3], 3) : emptyCard}
+              {snakeCard(sGame.players[sGame.players.length > 2 ? 2 : 1], sGame.players.length > 2 ? 2 : 1)}
+              {snakeDiceBay(sGame.players.length > 2 ? 2 : 1)}
+            </div>
             <div className="lr-bannerrow">
               <button className="lr-iconbtn" aria-label="Menu" onClick={() => { leaveSnakes(); setScreen("menu"); }}>💬</button>
               <div className="lr-msg">{sGame.msg}</div>
@@ -1444,4 +1482,23 @@ body:has(.lr) header,body:has(.lr) nav,body:has(.lr) footer,body:has(.lr) .botto
 .lr-avatar{width:30px;height:30px}
 .lr-diceslot{width:43px;height:43px}
 .lr-carddice{width:43px;height:43px}
+
+/* === Dice at player's side (Ludo King style), fixed bays, no shift === */
+.lr-cards{width:calc(100% + 16px);margin-left:-8px;margin-right:-8px;gap:6px;align-items:center}
+.lr-dicebay{width:56px;height:56px;flex:none;display:flex;align-items:center;justify-content:center;position:relative;border-radius:18px}
+.lr-dicebay.on{background:radial-gradient(circle at 50% 55%,color-mix(in srgb,var(--pc) 55%,transparent),transparent 72%)}
+.lr-dicebay .lr-ptoken{width:34px;height:44px;opacity:.6;filter:saturate(.75) drop-shadow(0 4px 5px rgba(0,0,0,.5))}
+.lr-sidedice{position:relative;width:56px;height:56px;flex:none;border-radius:16px;border:3px solid var(--pc,#ffd23e);background:linear-gradient(145deg,#ffffff,#c9d8f2);padding:5px;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.38),0 12px 24px rgba(0,0,0,.55),0 0 20px color-mix(in srgb,var(--pc) 75%,transparent),inset 0 2px 3px #fff;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.lr-sidedice .lr-cssdice{border-radius:11px;padding:15%}
+.lr-sidedice.ready{animation:lrSidePulse .55s ease-in-out infinite alternate}
+.lr-sidedice.ready::after{content:"";position:absolute;inset:-4px;border-radius:21px;border:3px solid #a3e635;opacity:.85;animation:lrSideRing .55s ease-in-out infinite alternate;pointer-events:none}
+.lr-sidedice.rolling{animation:lrDiceTumble .7s cubic-bezier(.28,.84,.42,1)}
+.lr-sidedice.rolling .lr-cssdice{animation:lrFaceScroll .09s linear infinite}
+.lr-sidedice:active{transform:translateY(3px) scale(.96)}
+@keyframes lrSidePulse{from{transform:scale(1)}to{transform:scale(1.05)}}
+@keyframes lrSideRing{from{transform:scale(.94);opacity:.45}to{transform:scale(1.05);opacity:1}}
+@keyframes lrDiceTumble{0%{transform:translateY(0) rotate(0deg) scale(1)}18%{transform:translateY(-13px) rotate(-16deg) scale(1.12)}38%{transform:translateY(2px) rotate(13deg) scale(.97)}56%{transform:translateY(-9px) rotate(-10deg) scale(1.08)}74%{transform:translateY(1px) rotate(7deg) scale(.99)}88%{transform:translateY(-4px) rotate(-4deg) scale(1.03)}100%{transform:translateY(0) rotate(0deg) scale(1)}}
+@keyframes lrFaceScroll{0%{transform:rotate(-7deg) scale(1.04)}50%{transform:rotate(7deg) scale(.96)}100%{transform:rotate(-7deg) scale(1.04)}}
+@media(max-width:380px){.lr-dicebay,.lr-sidedice{width:52px;height:52px}.lr-avatar{width:28px;height:28px}.lr-pinfo b{font-size:13.5px}.lr-pinfo small{font-size:9.5px;letter-spacing:0}}
+@media(min-width:768px){.lr-dicebay,.lr-sidedice{width:60px;height:60px}}
 `;

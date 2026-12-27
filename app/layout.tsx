@@ -14,6 +14,16 @@ export const metadata: Metadata = {
   description:
     "Play original 3D arcade games on mobile or desktop. Dodge flying slippers, outsmart hostel wardens, race a rickshaw through rush hour and outrun a ghost.",
   alternates: { canonical: "/" },
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/icon-192.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "PlayRidge",
+    statusBarStyle: "black-translucent",
+  },
   openGraph: {
     siteName: "Playridge",
     title: "Playridge – Play at the Top",
@@ -22,7 +32,7 @@ export const metadata: Metadata = {
   },
 };
 export const viewport: Viewport = {
-  themeColor: "#FFFBEA",
+  themeColor: "#0B1026",
   viewportFit: "cover",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

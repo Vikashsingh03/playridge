@@ -16,13 +16,12 @@ import {
   CarFront,
   Ghost,
   Footprints,
-  History,
   Zap,
   Shuffle,
   Clapperboard,
   X,
 } from "lucide-react";
-import { artwork, games, url, type Game, findGame } from "@/lib/games";
+import { artwork, games, url, type Game } from "@/lib/games";
 import { useArcade, Daily, Timer } from "./Arcade";
 
 function preloadGame(game: Game) {
@@ -96,7 +95,7 @@ export function Watch({ game, onStart, blocks, fruit, candy, ludo }: { game: Gam
               playsInline
               loop
               controls
-              poster={ludo ? "/art/ludo-ridge.webp" : candy ? "/art/candy-blast.webp" : fruit ? "/art/fruit-slice.webp" : blocks ? "/art/blocks-v2.webp" : artwork(game)}
+              poster={ludo ? "/art/ludo-ridge.webp?v=2" : candy ? "/art/candy-blast.webp" : fruit ? "/art/fruit-slice.webp" : blocks ? "/art/blocks-v2.webp" : artwork(game)}
               aria-label={"Recorded gameplay of " + (ludo ? "Ludo Ridge" : candy ? "Candy Blast" : fruit ? "Fruit Slice" : blocks ? "Blocks" : game.name)}
               src={ludo ? "/plays/ludo-ridge.mp4" : candy ? "/plays/candy-blast.mp4" : fruit ? "/plays/fruit-slice.mp4" : blocks ? "/plays/blocks-v2.mp4" : "/plays/" + game.art + ".mp4"}
             />
@@ -131,21 +130,21 @@ export function Watch({ game, onStart, blocks, fruit, candy, ludo }: { game: Gam
   );
 }
 function Featured() {
+  // Only games with a video preview ride the carousel (max 6).
+  // Ludo Ridge joins once its trailer exists.
+  const slides = [
+    { id: "blocks", title: "Blocks", span: "", tagline: "Fill rows, columns and squares to clear the board.", href: "/games/blocks", poster: "/art/blocks-v2.webp", video: "/plays/blocks-v2.mp4" },
+    { id: "fruit-slice", title: "Fruit", span: "Slice", tagline: "Swipe. Slice. Smile! Avoid the bombs.", href: "/games/fruit-slice", poster: "/art/fruit-slice.webp", video: "/plays/fruit-slice.mp4" },
+    { id: "candy-blast", title: "Candy", span: "Blast", tagline: "Match. Blast. Win! Swap candies and chain combos.", href: "/games/candy-blast", poster: "/art/candy-blast.webp", video: "/plays/candy-blast.mp4" },
+  ] as const;
   const [idx, set] = useState(0),
-    [paused, setPaused] = useState(false),
-    game = games[Math.min(idx, games.length - 1)];
-  const isBlocks = idx === games.length;
-  const isFruit = idx === games.length + 1;
-  const isCandy = idx === games.length + 2;
-  const isLudo = idx === games.length + 3;
+    [paused, setPaused] = useState(false);
+  const slide = slides[idx % slides.length];
   useEffect(() => {
     if (paused) return;
-    const t = setInterval(
-      () => set((i) => (i + 1) % (games.length + 4)),
-      1500,
-    );
+    const t = setInterval(() => set((i) => (i + 1) % slides.length), 4500);
     return () => clearInterval(t);
-  }, [paused, idx]);
+  }, [paused, idx, slides.length]);
   return (
     <section
       className={"hero slide" + idx}
@@ -156,7 +155,19 @@ function Featured() {
       onTouchStart={() => setPaused(true)}
       onTouchEnd={() => setPaused(false)}
     >
-      {isLudo ? <img key={idx} className="keyart" src="/art/ludo-ridge.webp" alt="Ludo Ridge" style={{objectFit:"cover"}} /> : isCandy ? <img key={idx} className="keyart" src="/art/candy-blast.webp" alt="Candy Blast" style={{objectFit:"cover"}} /> : isFruit ? <img key={idx} className="keyart" src="/art/fruit-slice.webp" alt="Fruit Slice" style={{objectFit:"cover"}} /> : isBlocks ? <img key={idx} className="keyart" src="/art/blocks-v2.webp" alt="Blocks" style={{objectFit:"cover"}} /> : <GameArt key={idx} className="keyart" game={game} featured />}
+      <video
+        key={slide.id}
+        className="keyart"
+        src={slide.video}
+        poster={slide.poster}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        aria-label={slide.title + " " + slide.span + " gameplay preview"}
+        style={{ objectFit: "cover" }}
+      />
       <div className="burst" />
       <div className="dotscreen" />
       <svg className="doodle" viewBox="0 0 100 100" aria-hidden>
@@ -168,28 +179,27 @@ function Featured() {
           Featured Game
         </div>
         <h1>
-          {["Slipper", "Hostel", "Rickshaw", "Ghost", "", "Fruit", "Candy", "Ludo"][idx]}{" "}
-          <span>{["Dodge", "Heist", "Rush", "Escape", "Blocks", "Slice", "Blast", "Ridge"][idx]}</span>
+          {slide.title} <span>{slide.span}</span>
         </h1>
-        <p>{isLudo ? "Roll 6, race home, capture rivals!" : isCandy ? "Match. Blast. Win! Swap candies and chain combos." : isFruit ? "Swipe. Slice. Smile! Avoid the bombs." : isBlocks ? "Fill rows, columns and squares to clear the board." : game.tagline}</p>
+        <p>{slide.tagline}</p>
         <div className="actions">
-          <Link
-            className="btn play"
-            href={isLudo ? "/games/ludo-ridge" : isCandy ? "/games/candy-blast" : isFruit ? "/games/fruit-slice" : isBlocks ? "/games/blocks" : url(game)}
-            onPointerDown={() => preloadGame(game)}
-          >
+          <Link className="btn play" href={slide.href}>
             <Play fill="currentColor" />
             Play Now
           </Link>
-          <Like game={game} />
         </div>
       </div>
-      <Watch game={game} blocks={isBlocks} fruit={isFruit} candy={isCandy} ludo={isLudo} />
+      <Watch
+        game={games[0]}
+        blocks={slide.id === "blocks"}
+        fruit={slide.id === "fruit-slice"}
+        candy={slide.id === "candy-blast"}
+      />
       <div className="pager">
-        {[...games, null, null, null, null].map((g, i) => (
+        {slides.map((sl, i) => (
           <button
-            key={g ? g.id : i === games.length ? "blocks" : i === games.length + 1 ? "fruit-slice" : i === games.length + 2 ? "candy-blast" : "ludo-ridge"}
-            aria-label={"Feature " + (g ? g.name : i === games.length ? "Blocks" : i === games.length + 1 ? "Fruit Slice" : i === games.length + 2 ? "Candy Blast" : "Ludo Ridge")}
+            key={sl.id}
+            aria-label={"Feature " + sl.title + " " + sl.span}
             aria-current={i === idx}
             onClick={() => set(i)}
           />
@@ -199,14 +209,14 @@ function Featured() {
         <button
           className="round"
           aria-label="Previous game"
-          onClick={() => set((idx + games.length + 2) % (games.length + 3))}
+          onClick={() => set((idx + slides.length - 1) % slides.length)}
         >
           <ArrowLeft />
         </button>
         <button
           className="round"
           aria-label="Next game"
-          onClick={() => set((idx + 1) % (games.length + 3))}
+          onClick={() => set((idx + 1) % slides.length)}
         >
           <ArrowRight />
         </button>
@@ -341,7 +351,7 @@ export function Cards({ list }: { list: readonly Game[] }) {
       <article className="card">
         <Link href="/games/ludo-ridge">
           <div className="thumb">
-            <img src="/art/ludo-ridge.webp" alt="Ludo Ridge" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            <img className="ludo-thumb-img" src="/art/ludo-ridge.webp?v=2" srcSet="/art/sizes/384-ludo-ridge.webp?v=2 384w, /art/sizes/768-ludo-ridge.webp?v=2 768w, /art/ludo-ridge.webp?v=2 1672w" sizes="(max-width:760px) 50vw, 400px" alt="Ludo Ridge" style={{ width: "100%", height: "100%", objectFit: "contain", objectPosition: "center", background: "linear-gradient(100deg,#1b0b8f,#5b21b6 55%,#7e2a8e)" }} />
             <span className="badge3d badge-new">NEW</span>
           </div>
           <div className="caption">
@@ -363,7 +373,7 @@ export function Cards({ list }: { list: readonly Game[] }) {
   );
 }
 export default function Home() {
-  const { favorites, recent, show, profile, ranks } = useArcade();
+  const { favorites, show, profile, ranks } = useArcade();
   const [filter, change] = useState("All Games");
   const router = useRouter();
   const all = filter === filters[0][0];
@@ -423,27 +433,6 @@ export default function Home() {
           <p className="panel">Tap the heart on a game to save it here.</p>
         )}
       </section>
-      {recent.length > 0 && (
-        <section>
-          <div className="heading">
-            <h2>
-              <History />
-              Recently Played
-            </h2>
-          </div>
-          <div className="recents">
-            {recent.map(findGame).map(
-              (g) =>
-                g && (
-                  <Link className="result" href={url(g)} key={g ? g.id : "blocks"}>
-                    <GameArt game={g} small />
-                    {g.name}
-                  </Link>
-                ),
-            )}
-          </div>
-        </section>
-      )}
       <div className="mt-9">
         <Daily />
       </div>

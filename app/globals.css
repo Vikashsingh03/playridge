@@ -1658,3 +1658,12 @@ dialog{margin-top:18px!important;animation:popslide .38s cubic-bezier(.2,.9,.3,1
   .card .like svg{width:15px}
   .badge3d{font-size:10px;padding:3px 8px}
 }
+
+/* Ludo Ridge poster: always fully visible, never cropped */
+.hero.ludo-hero{background:linear-gradient(100deg,#1b0b8f,#5b21b6 55%,#7e2a8e)}
+.hero.ludo-hero:after{display:none!important}
+.hero.ludo-hero .keyart{width:100%!important;height:100%!important;object-fit:contain!important;object-position:center!important;mask-image:none!important}
+.hero.ludo-hero .eyebrow,.hero.ludo-hero .herotext h1,.hero.ludo-hero .herotext p{display:none!important}
+.hero.ludo-hero .herotext{justify-content:flex-end;padding-bottom:26px}
+@media(max-width:760px){.hero.ludo-hero .herotext{padding-bottom:10px}}
+.card .thumb img.ludo-thumb-img{object-fit:contain!important;object-position:center!important;background:linear-gradient(100deg,#1b0b8f,#5b21b6 55%,#7e2a8e)}

@@ -482,7 +482,7 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
                 { id: "fruit-slice", name: "Fruit Slice", category: "Arcade", href: "/games/fruit-slice", img: "/art/fruit-slice.webp" },
                 { id: "candy-blast", name: "Candy Blast", category: "Puzzle", href: "/games/candy-blast", img: "/art/candy-blast.webp" },
                 { id: "ludo-ridge", name: "Ludo Ridge", category: "Board", href: "/games/ludo-ridge", img: "/art/ludo-ridge.webp?v=2" },
-                { id: "kart-smash", name: "Kart Smash Ridge", category: "Racing", href: "/games/kart-smash", img: "/art/kart-smash.webp?v=3" },
+                { id: "kart-smash", name: "Kart Smash Ridge", category: "Racing", href: "/games/kart-smash", img: "/art/kart-smash.webp?v=4" },
               ]
                 .filter((x) => panel === "favorites" ? favorites.includes(x.id as never)
                   : (x.name + " " + x.category).toLowerCase().includes(query.trim().toLowerCase()))

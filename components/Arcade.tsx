@@ -364,7 +364,23 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
   const ref = useRef<HTMLDialogElement>(null);
   const { favorites } = useArcade();
   const [query, setQuery] = useState("");
+  const [history, setHistory] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("playridge:searches") || "[]");
+    } catch {
+      return [];
+    }
+  });
   const router = useRouter();
+  function saveHistory(next: string[]) {
+    setHistory(next);
+    localStorage.setItem("playridge:searches", JSON.stringify(next));
+  }
+  function remember(q: string) {
+    const clean = q.trim();
+    if (!clean) return;
+    saveHistory([clean, ...history.filter((h) => h !== clean)].slice(0, 6));
+  }
   useEffect(() => {
     const elem = ref.current!;
     elem.showModal();
@@ -421,19 +437,67 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && filtered.length) {
+                    remember(query);
                     close();
                     router.push(url(filtered[0]));
                   }
                 }}
               />
             )}
-            {filtered.map((g) => (
-              <Link className="result" key={g.id} onClick={close} href={url(g)}>
+            {panel === "search" && !query && history.length > 0 && (
+              <div className="search-history">
+                <div className="history-head">
+                  <b>RECENT SEARCHES</b>
+                  <button onClick={() => saveHistory([])}>Clear all</button>
+                </div>
+                {history.map((h) => (
+                  <div className="history-row" key={h}>
+                    <button
+                      className="history-term"
+                      onClick={() => setQuery(h)}
+                    >
+                      🕐 {h}
+                    </button>
+                    <button
+                      className="history-delete"
+                      aria-label={"Remove " + h}
+                      onClick={() =>
+                        saveHistory(history.filter((x) => x !== h))
+                      }
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {(panel !== "search" || query.trim()) &&
+              [
+                { id: "blocks", name: "Blocks", category: "Puzzle", href: "/games/blocks", img: "/art/blocks-v2.webp" },
+                { id: "fruit-slice", name: "Fruit Slice", category: "Arcade", href: "/games/fruit-slice", img: "/art/fruit-slice.webp" },
+                { id: "candy-blast", name: "Candy Blast", category: "Puzzle", href: "/games/candy-blast", img: "/art/candy-blast.webp" },
+              ]
+                .filter((x) => panel === "favorites" ? favorites.includes(x.id as never)
+                  : (x.name + " " + x.category).toLowerCase().includes(query.trim().toLowerCase()))
+                .map((x) => (
+                  <Link className="result" key={x.id} onClick={() => { if (panel === "search") remember(query || x.name); close(); }} href={x.href}>
+                    <img src={x.img} alt="" style={{ width: 44, height: 44, objectFit: "cover", borderRadius: 10 }} />
+                    {x.name}
+                  </Link>
+                ))}
+            {(panel !== "search" || query.trim()) &&
+              filtered.map((g) => (
+              <Link className="result" key={g.id} onClick={() => { if (panel === "search") remember(query || g.name); close(); }} href={url(g)}>
                 <GameArt game={g} small />
                 {g.name}
               </Link>
             ))}
-            {!filtered.length && (
+            {panel === "search" && !query.trim() && !history.length && (
+              <p className="search-empty">
+                🔍 Type a game name to search
+              </p>
+            )}
+            {(panel !== "search" || query.trim()) && !filtered.length && (
               <p>
                 {panel === "search"
                   ? "No games found. Try a different title."

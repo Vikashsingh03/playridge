@@ -1,3 +1,4 @@
+export const dynamic = "force-dynamic";
 import type { Metadata, Viewport } from "next";
 import "@fontsource/lilita-one/latin-400.css";
 import "@fontsource-variable/outfit";

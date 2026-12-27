@@ -8,7 +8,7 @@ import Link from "next/link";
 import { ArrowLeft, Play, Trophy, Coins, Star, Gamepad2 } from "lucide-react";
 import { type Id, findGame, games, daily, skins } from "@/lib/games";
 import { useArcade } from "./Arcade";
-import { Like, Cards, Watch } from "./Home";
+import { Like, Watch } from "./Home";
 import { Stage } from "./Stage";
 
 import { GameArt } from "./GameArt";
@@ -63,9 +63,9 @@ export default function GamePage({ id }: { id: Id }) {
         : 1;
   const chosen = Math.min(floor || opened, opened);
   return (
-    <>
-      <Link href="/" className="back">
-        <ArrowLeft size={20} /> All games
+    <main className="game-shell">
+      <Link href="/" className="back" aria-label="Back to home">
+        <ArrowLeft size={20} /> Home
       </Link>
       <section className="lobby panel">
         <div className="cover-wrap">
@@ -78,7 +78,6 @@ export default function GamePage({ id }: { id: Id }) {
         <div className="brief">
           <div className="flex gap-3 flex-wrap font-bold items-center">
             <span className="eyebrow">{game.category}</span>
-            Endless{" "}
             <span className="flex items-center gap-1">
               <Coins fill="gold" size={19} />
               {profile.coins}
@@ -175,10 +174,6 @@ export default function GamePage({ id }: { id: Id }) {
           </button>
         </div>
       </section>
-      <div className="heading">
-        <h2>More Games</h2>
-      </div>
-      <Cards list={games.filter((g) => g !== game)} />
       {playing && (
         <Stage
           key={playing.id + playing.seed}
@@ -196,6 +191,6 @@ export default function GamePage({ id }: { id: Id }) {
           busy={loading}
         />
       )}
-    </>
+    </main>
   );
 }

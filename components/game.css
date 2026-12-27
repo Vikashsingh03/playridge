@@ -861,3 +861,54 @@
     font-size: 15px;
   }
 }
+
+/* PlayRidge original-4: full-screen tadga lobby + HUD */
+.game-shell{position:fixed;inset:0;z-index:999;width:100vw;height:100dvh;overflow-y:auto;overflow-x:hidden;background:radial-gradient(900px 560px at 85% -10%,#7c3aed55,transparent 60%),radial-gradient(800px 520px at -10% 110%,#a3e63526,transparent 55%),linear-gradient(160deg,#141c44,#0b1026 60%);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}
+.game-shell .back{display:inline-flex;align-items:center;gap:6px;background:#ffffff14;border:1px solid #ffffff2a;color:#fff;border-radius:99px;padding:8px 16px 8px 10px;font-weight:800;margin:0 0 14px;backdrop-filter:blur(10px)}
+.game-shell .back:hover{background:#ffffff24;text-decoration:none}
+.game-shell .lobby{max-width:980px;margin:0 auto;background:#101736d9!important;border:1px solid #ffffff24;border-radius:26px;overflow:hidden;box-shadow:0 30px 80px #000a,0 0 0 1px #ffffff14;backdrop-filter:blur(14px)}
+.game-shell .cover-wrap{position:relative;min-height:100%}
+.game-shell .cover{width:100%;height:100%;object-fit:cover;display:block}
+.game-shell .brief{padding:clamp(18px,3vw,36px);color:#dbe1ff}
+.game-shell .brief h1{color:#fff;font-size:clamp(34px,4.5vw,54px);margin:10px 0 8px;line-height:1.02}
+.game-shell .brief p{color:#b9c1e6;line-height:1.45}
+.game-shell .eyebrow{color:#a3e635;letter-spacing:2px;text-transform:uppercase;font-size:12px}
+.game-shell .brief select{background:#0b1026;color:#fff;border:1px solid #ffffff33;border-radius:12px;padding:10px 12px;width:100%;font-weight:700}
+.game-shell .opponent-card{background:#1a2150!important;border:1px solid #ffffff1f!important;border-radius:16px;box-shadow:none}
+.game-shell .opponent-card strong{color:#fff}
+.game-shell .opponent-card p{color:#b9c1e6}
+.game-shell .mission{background:#ffd23f22;color:#ffd23f;border:1px solid #ffd23f44}
+.game-shell .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.game-shell .btn.play{background:linear-gradient(135deg,#a3e635,#65a30d);color:#0b1026;border:0;border-radius:16px;padding:15px 34px;font-size:19px;font-weight:900;box-shadow:0 14px 34px #a3e63544;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.game-shell .btn.play:disabled{opacity:.6}
+.game-shell .best{color:#ffd23f;background:#ffffff10;border:1px solid #ffffff22;border-radius:99px;padding:9px 16px;margin-top:16px;cursor:pointer}
+.game-shell .best:hover{text-decoration:none;background:#ffffff1c}
+/* In-game HUD: glass premium, compact */
+.stage{z-index:1000}
+.hud>*:not(button),.chain,.hint{background:#0b1026b8!important;border:1px solid #ffffff2e!important;box-shadow:0 10px 28px #0008!important;backdrop-filter:blur(12px);border-radius:99px!important}
+.hud .round{background:#0b1026b8!important;color:#fff!important;border:1px solid #ffffff2e!important;box-shadow:0 10px 28px #0008!important;backdrop-filter:blur(12px)}
+.pad .round{backdrop-filter:blur(10px)}
+.overlay{background:#070d24aa;backdrop-filter:blur(8px)}
+.overlay .panel{background:#101736!important;color:#fff;border:1px solid #ffffff26;border-radius:24px;box-shadow:0 30px 80px #000c;padding:24px}
+.overlay .panel p{color:#b9c1e6}
+.overlay .score{color:#a3e635}
+.overlay .btn{background:linear-gradient(135deg,#a3e635,#65a30d);color:#0b1026;border:0;border-radius:14px;font-weight:900}
+.overlay .btn.secondary{background:#ffffff14;color:#fff;border:1px solid #ffffff2e}
+@media(max-width:850px){
+ .game-shell{padding:calc(10px + env(safe-area-inset-top)) 10px calc(14px + env(safe-area-inset-bottom))}
+ .game-shell .lobby{border-radius:20px}
+ .game-shell .cover{height:min(52vw,260px)}
+ .game-shell .brief{padding:16px}
+ .game-shell .brief h1{font-size:32px;margin:6px 0}
+ .game-shell .brief p{font-size:14px}
+ .game-shell .btn.play{flex:1;justify-content:center;padding:14px 20px;font-size:18px}
+ .game-shell .opponent-card{padding:9px 12px}
+}
+@media(orientation:landscape) and (max-height:650px){
+ .game-shell .lobby{grid-template-columns:1fr 1fr}
+ .game-shell .cover{height:100%}
+ .game-shell .brief{padding:14px 18px}
+ .game-shell .brief h1{font-size:28px}
+}
+.stage{margin:0!important;border-radius:0!important;max-width:none!important;max-height:none!important}
+dialog.stage{width:100vw!important;height:100dvh!important;inset:0!important}

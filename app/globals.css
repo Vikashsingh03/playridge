@@ -1667,3 +1667,6 @@ dialog{margin-top:18px!important;animation:popslide .38s cubic-bezier(.2,.9,.3,1
 .hero.ludo-hero .herotext{justify-content:flex-end;padding-bottom:26px}
 @media(max-width:760px){.hero.ludo-hero .herotext{padding-bottom:10px}}
 .card .thumb img.ludo-thumb-img{object-fit:contain!important;object-position:center!important;background:linear-gradient(100deg,#1b0b8f,#5b21b6 55%,#7e2a8e)}
+
+/* Game loading: full screen premium */
+.loading-screen{position:fixed;inset:0;z-index:999;width:100vw;height:100dvh;min-height:0;background:radial-gradient(800px 520px at 85% -10%,#7c3aed55,transparent 60%),linear-gradient(160deg,#141c44,#0b1026 60%);color:#fff}

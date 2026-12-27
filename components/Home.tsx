@@ -130,12 +130,14 @@ export function Watch({ game, onStart, blocks, fruit, candy, ludo }: { game: Gam
   );
 }
 function Featured() {
-  // Only games with a video preview ride the carousel (max 6).
-  // Ludo Ridge joins once its trailer exists.
+  // 6 slides: earlier 3 + Blocks/Fruit Slice/Candy Blast, video preview each.
   const slides = [
-    { id: "blocks", title: "Blocks", span: "", tagline: "Fill rows, columns and squares to clear the board.", href: "/games/blocks", poster: "/art/blocks-v2.webp", video: "/plays/blocks-v2.mp4" },
-    { id: "fruit-slice", title: "Fruit", span: "Slice", tagline: "Swipe. Slice. Smile! Avoid the bombs.", href: "/games/fruit-slice", poster: "/art/fruit-slice.webp", video: "/plays/fruit-slice.mp4" },
-    { id: "candy-blast", title: "Candy", span: "Blast", tagline: "Match. Blast. Win! Swap candies and chain combos.", href: "/games/candy-blast", poster: "/art/candy-blast.webp", video: "/plays/candy-blast.mp4" },
+    { id: "chappal-se-bach", gameIdx: 0, title: "Slipper", span: "Dodge", tagline: "Dodge the flying slippers. How long can you last?", href: "/games/chappal-se-bach", poster: "/art/chappal.webp", video: "/plays/chappal.mp4" },
+    { id: "hostel-heist", gameIdx: 1, title: "Hostel", span: "Heist", tagline: "Sneak past the wardens. Grab the loot, get out!", href: "/games/hostel-heist", poster: "/art/hostel.webp", video: "/plays/hostel.mp4" },
+    { id: "auto-rickshaw-madness", gameIdx: 2, title: "Rickshaw", span: "Rush", tagline: "Race through rush hour. Beat Rani and Sultan!", href: "/games/auto-rickshaw-madness", poster: "/art/auto.webp", video: "/plays/auto.mp4" },
+    { id: "blocks", gameIdx: 0, title: "Blocks", span: "", tagline: "Fill rows, columns and squares to clear the board.", href: "/games/blocks", poster: "/art/blocks-v2.webp", video: "/plays/blocks-v2.mp4" },
+    { id: "fruit-slice", gameIdx: 0, title: "Fruit", span: "Slice", tagline: "Swipe. Slice. Smile! Avoid the bombs.", href: "/games/fruit-slice", poster: "/art/fruit-slice.webp", video: "/plays/fruit-slice.mp4" },
+    { id: "candy-blast", gameIdx: 0, title: "Candy", span: "Blast", tagline: "Match. Blast. Win! Swap candies and chain combos.", href: "/games/candy-blast", poster: "/art/candy-blast.webp", video: "/plays/candy-blast.mp4" },
   ] as const;
   const [idx, set] = useState(0),
     [paused, setPaused] = useState(false);
@@ -190,7 +192,7 @@ function Featured() {
         </div>
       </div>
       <Watch
-        game={games[0]}
+        game={games.find((g) => g.id === slide.id) ?? games[0]}
         blocks={slide.id === "blocks"}
         fruit={slide.id === "fruit-slice"}
         candy={slide.id === "candy-blast"}

@@ -114,12 +114,14 @@ function useStore() {
     }
     scheduleDaily();
     document.addEventListener("visibilitychange", scheduleDaily);
+    const extraIds = ["blocks", "fruit-slice", "candy-blast", "ludo-ridge", "kart-smash"];
     const currentIds = (key: string) => [
       ...new Set(
         read<string[]>(key, [])
-          .map(
-            (id) =>
-              findGame(id === "shaadi-ka-lafda" ? "bhoot-se-bhaag" : id)?.id,
+          .map((id) =>
+            extraIds.includes(id)
+              ? (id as Id)
+              : findGame(id === "shaadi-ka-lafda" ? "bhoot-se-bhaag" : id)?.id,
           )
           .filter((id): id is Id => !!id),
       ),
@@ -480,12 +482,13 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
                 { id: "fruit-slice", name: "Fruit Slice", category: "Arcade", href: "/games/fruit-slice", img: "/art/fruit-slice.webp" },
                 { id: "candy-blast", name: "Candy Blast", category: "Puzzle", href: "/games/candy-blast", img: "/art/candy-blast.webp" },
                 { id: "ludo-ridge", name: "Ludo Ridge", category: "Board", href: "/games/ludo-ridge", img: "/art/ludo-ridge.webp?v=2" },
+                { id: "kart-smash", name: "Kart Smash Ridge", category: "Racing", href: "/games/kart-smash", img: "/art/kart-smash.webp" },
               ]
                 .filter((x) => panel === "favorites" ? favorites.includes(x.id as never)
                   : (x.name + " " + x.category).toLowerCase().includes(query.trim().toLowerCase()))
                 .map((x) => (
                   <Link className="result" key={x.id} onClick={() => { if (panel === "search") remember(query || x.name); close(); }} href={x.href}>
-                    <img src={x.img} alt="" style={{ width: 44, height: 44, objectFit: x.id === "ludo-ridge" ? "contain" : "cover", background: x.id === "ludo-ridge" ? "#3b0f8f" : undefined, borderRadius: 10 }} />
+                    <img src={x.img} alt="" style={{ width: 44, height: 44, objectFit: x.id === "ludo-ridge" || x.id === "kart-smash" ? "contain" : "cover", background: x.id === "ludo-ridge" || x.id === "kart-smash" ? "#3b0f8f" : undefined, borderRadius: 10 }} />
                     {x.name}
                   </Link>
                 ))}
@@ -683,6 +686,7 @@ const LB_GAMES = [
   { id: "fruit-slice", name: "Fruit Slice", icon: "🍎" },
   { id: "candy-blast", name: "Candy Blast", icon: "🍬" },
   { id: "ludo-ridge", name: "Ludo Ridge", icon: "🎲" },
+  { id: "kart-smash", name: "Kart Smash Ridge", icon: "🏎️" },
 ] as const;
 type LbId = (typeof LB_GAMES)[number]["id"];
 function lbLocal(id: LbId): { best: number; runs: number[] } {

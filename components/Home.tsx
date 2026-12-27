@@ -371,6 +371,27 @@ export function Cards({ list }: { list: readonly Game[] }) {
           <Heart fill={favorites.includes("ludo-ridge" as never) ? "#ff668f" : "none"} />
         </button>
       </article>
+      <article className="card">
+        <Link href="/games/kart-smash">
+          <div className="thumb">
+            <img className="kart-thumb-img" src="/art/kart-smash.webp" srcSet="/art/sizes/384-kart-smash.webp 384w, /art/sizes/768-kart-smash.webp 768w, /art/kart-smash.webp 1672w" sizes="(max-width:760px) 50vw, 400px" alt="Kart Smash Ridge" style={{ width: "100%", height: "100%", objectFit: "contain", objectPosition: "center", background: "linear-gradient(100deg,#120a6e,#3b10a0 55%,#7a168c)" }} />
+            <span className="badge3d badge-new">NEW</span>
+          </div>
+          <div className="caption">
+            <div>
+              <h3>Kart Smash Ridge</h3>
+              <span>Racing</span>
+            </div>
+            <span className="round">
+              <Play size={19} fill="currentColor" />
+            </span>
+          </div>
+        </Link>
+        <button className="round like" aria-pressed={favorites.includes("kart-smash" as never)}
+          aria-label="Add to favorites: Kart Smash Ridge" onClick={() => toggle("kart-smash" as never)}>
+          <Heart fill={favorites.includes("kart-smash" as never) ? "#ff668f" : "none"} />
+        </button>
+      </article>
     </div>
   );
 }

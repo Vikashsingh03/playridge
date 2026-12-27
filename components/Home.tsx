@@ -53,7 +53,7 @@ export function Like({ game }: { game: Game }) {
     </button>
   );
 }
-export function Watch({ game, onStart, blocks, fruit, candy }: { game: Game; onStart?: () => void; blocks?: boolean; fruit?: boolean; candy?: boolean }) {
+export function Watch({ game, onStart, blocks, fruit, candy, ludo }: { game: Game; onStart?: () => void; blocks?: boolean; fruit?: boolean; candy?: boolean; ludo?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -81,7 +81,7 @@ export function Watch({ game, onStart, blocks, fruit, candy }: { game: Game; onS
         {open && (
           <section>
             <div className="preview-header">
-              <h2>{candy ? "Candy Blast" : fruit ? "Fruit Slice" : blocks ? "Blocks" : game.name}</h2>
+              <h2>{ludo ? "Ludo Ridge" : candy ? "Candy Blast" : fruit ? "Fruit Slice" : blocks ? "Blocks" : game.name}</h2>
               <button
                 className="round"
                 aria-label="Close preview"
@@ -96,12 +96,12 @@ export function Watch({ game, onStart, blocks, fruit, candy }: { game: Game; onS
               playsInline
               loop
               controls
-              poster={candy ? "/art/candy-blast.webp" : fruit ? "/art/fruit-slice.webp" : blocks ? "/art/blocks-v2.webp" : artwork(game)}
-              aria-label={"Recorded gameplay of " + (candy ? "Candy Blast" : fruit ? "Fruit Slice" : blocks ? "Blocks" : game.name)}
-              src={candy ? "/plays/candy-blast.mp4" : fruit ? "/plays/fruit-slice.mp4" : blocks ? "/plays/blocks-v2.mp4" : "/plays/" + game.art + ".mp4"}
+              poster={ludo ? "/art/ludo-ridge.webp" : candy ? "/art/candy-blast.webp" : fruit ? "/art/fruit-slice.webp" : blocks ? "/art/blocks-v2.webp" : artwork(game)}
+              aria-label={"Recorded gameplay of " + (ludo ? "Ludo Ridge" : candy ? "Candy Blast" : fruit ? "Fruit Slice" : blocks ? "Blocks" : game.name)}
+              src={ludo ? "/plays/ludo-ridge.mp4" : candy ? "/plays/candy-blast.mp4" : fruit ? "/plays/fruit-slice.mp4" : blocks ? "/plays/blocks-v2.mp4" : "/plays/" + game.art + ".mp4"}
             />
             <div className="preview-footer">
-              <span>{candy ? "Swap candies to match 3. Blast the board!" : fruit ? "Swipe to slice the fruit. Avoid the bombs!" : blocks ? "Drag blocks onto the board. Fill rows, columns or squares to clear them." : game.controls}</span>
+              <span>{ludo ? "Roll the dice, race your tokens home, capture rivals!" : candy ? "Swap candies to match 3. Blast the board!" : fruit ? "Swipe to slice the fruit. Avoid the bombs!" : blocks ? "Drag blocks onto the board. Fill rows, columns or squares to clear them." : game.controls}</span>
               {onStart ? (
                 <button
                   className="btn"
@@ -115,7 +115,7 @@ export function Watch({ game, onStart, blocks, fruit, candy }: { game: Game; onS
                 </button>
               ) : (
                 <Link
-                  href={candy ? "/games/candy-blast" : fruit ? "/games/fruit-slice" : blocks ? "/games/blocks" : url(game)}
+                  href={ludo ? "/games/ludo-ridge" : candy ? "/games/candy-blast" : fruit ? "/games/fruit-slice" : blocks ? "/games/blocks" : url(game)}
                   className="btn"
                   onClick={() => ref.current?.close()}
                 >
@@ -137,10 +137,11 @@ function Featured() {
   const isBlocks = idx === games.length;
   const isFruit = idx === games.length + 1;
   const isCandy = idx === games.length + 2;
+  const isLudo = idx === games.length + 3;
   useEffect(() => {
     if (paused) return;
     const t = setInterval(
-      () => set((i) => (i + 1) % (games.length + 3)),
+      () => set((i) => (i + 1) % (games.length + 4)),
       1500,
     );
     return () => clearInterval(t);
@@ -155,7 +156,7 @@ function Featured() {
       onTouchStart={() => setPaused(true)}
       onTouchEnd={() => setPaused(false)}
     >
-      {isCandy ? <img key={idx} className="keyart" src="/art/candy-blast.webp" alt="Candy Blast" style={{objectFit:"cover"}} /> : isFruit ? <img key={idx} className="keyart" src="/art/fruit-slice.webp" alt="Fruit Slice" style={{objectFit:"cover"}} /> : isBlocks ? <img key={idx} className="keyart" src="/art/blocks-v2.webp" alt="Blocks" style={{objectFit:"cover"}} /> : <GameArt key={idx} className="keyart" game={game} featured />}
+      {isLudo ? <img key={idx} className="keyart" src="/art/ludo-ridge.webp" alt="Ludo Ridge" style={{objectFit:"cover"}} /> : isCandy ? <img key={idx} className="keyart" src="/art/candy-blast.webp" alt="Candy Blast" style={{objectFit:"cover"}} /> : isFruit ? <img key={idx} className="keyart" src="/art/fruit-slice.webp" alt="Fruit Slice" style={{objectFit:"cover"}} /> : isBlocks ? <img key={idx} className="keyart" src="/art/blocks-v2.webp" alt="Blocks" style={{objectFit:"cover"}} /> : <GameArt key={idx} className="keyart" game={game} featured />}
       <div className="burst" />
       <div className="dotscreen" />
       <svg className="doodle" viewBox="0 0 100 100" aria-hidden>
@@ -167,14 +168,14 @@ function Featured() {
           Featured Game
         </div>
         <h1>
-          {["Slipper", "Hostel", "Rickshaw", "Ghost", "", "Fruit", "Candy"][idx]}{" "}
-          <span>{["Dodge", "Heist", "Rush", "Escape", "Blocks", "Slice", "Blast"][idx]}</span>
+          {["Slipper", "Hostel", "Rickshaw", "Ghost", "", "Fruit", "Candy", "Ludo"][idx]}{" "}
+          <span>{["Dodge", "Heist", "Rush", "Escape", "Blocks", "Slice", "Blast", "Ridge"][idx]}</span>
         </h1>
-        <p>{isCandy ? "Match. Blast. Win! Swap candies and chain combos." : isFruit ? "Swipe. Slice. Smile! Avoid the bombs." : isBlocks ? "Fill rows, columns and squares to clear the board." : game.tagline}</p>
+        <p>{isLudo ? "Roll 6, race home, capture rivals!" : isCandy ? "Match. Blast. Win! Swap candies and chain combos." : isFruit ? "Swipe. Slice. Smile! Avoid the bombs." : isBlocks ? "Fill rows, columns and squares to clear the board." : game.tagline}</p>
         <div className="actions">
           <Link
             className="btn play"
-            href={isCandy ? "/games/candy-blast" : isFruit ? "/games/fruit-slice" : isBlocks ? "/games/blocks" : url(game)}
+            href={isLudo ? "/games/ludo-ridge" : isCandy ? "/games/candy-blast" : isFruit ? "/games/fruit-slice" : isBlocks ? "/games/blocks" : url(game)}
             onPointerDown={() => preloadGame(game)}
           >
             <Play fill="currentColor" />
@@ -183,12 +184,12 @@ function Featured() {
           <Like game={game} />
         </div>
       </div>
-      <Watch game={game} blocks={isBlocks} fruit={isFruit} candy={isCandy} />
+      <Watch game={game} blocks={isBlocks} fruit={isFruit} candy={isCandy} ludo={isLudo} />
       <div className="pager">
-        {[...games, null, null, null].map((g, i) => (
+        {[...games, null, null, null, null].map((g, i) => (
           <button
-            key={g ? g.id : i === games.length ? "blocks" : i === games.length + 1 ? "fruit-slice" : "candy-blast"}
-            aria-label={"Feature " + (g ? g.name : i === games.length ? "Blocks" : i === games.length + 1 ? "Fruit Slice" : "Candy Blast")}
+            key={g ? g.id : i === games.length ? "blocks" : i === games.length + 1 ? "fruit-slice" : i === games.length + 2 ? "candy-blast" : "ludo-ridge"}
+            aria-label={"Feature " + (g ? g.name : i === games.length ? "Blocks" : i === games.length + 1 ? "Fruit Slice" : i === games.length + 2 ? "Candy Blast" : "Ludo Ridge")}
             aria-current={i === idx}
             onClick={() => set(i)}
           />
@@ -335,6 +336,27 @@ export function Cards({ list }: { list: readonly Game[] }) {
         <button className="round like" aria-pressed={favorites.includes("candy-blast" as never)}
           aria-label="Add to favorites: Candy Blast" onClick={() => toggle("candy-blast" as never)}>
           <Heart fill={favorites.includes("candy-blast" as never) ? "#ff668f" : "none"} />
+        </button>
+      </article>
+      <article className="card">
+        <Link href="/games/ludo-ridge">
+          <div className="thumb">
+            <img src="/art/ludo-ridge.webp" alt="Ludo Ridge" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            <span className="badge3d badge-new">NEW</span>
+          </div>
+          <div className="caption">
+            <div>
+              <h3>Ludo Ridge</h3>
+              <span>Board</span>
+            </div>
+            <span className="round">
+              <Play size={19} fill="currentColor" />
+            </span>
+          </div>
+        </Link>
+        <button className="round like" aria-pressed={favorites.includes("ludo-ridge" as never)}
+          aria-label="Add to favorites: Ludo Ridge" onClick={() => toggle("ludo-ridge" as never)}>
+          <Heart fill={favorites.includes("ludo-ridge" as never) ? "#ff668f" : "none"} />
         </button>
       </article>
     </div>

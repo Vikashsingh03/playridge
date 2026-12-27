@@ -27,7 +27,7 @@ const pick = (level: Level): Piece => {
   const list = level === 0 ? EASY : level === 1 ? NORMAL : HARD;
   return list[Math.floor(Math.random() * list.length)];
 };
-const emptyBoard = () => Array.from({ length: 81 }, (_, i) => HOLE.has(i));
+const emptyBoard = (level: Level = 1) => Array.from({ length: 81 }, (_, i) => level === 2 && HOLE.has(i));
 
 export default function Blocks() {
   const [screen, setScreen] = useState<"menu" | "level" | "count" | "play" | "novacant" | "over">("menu");
@@ -96,7 +96,7 @@ export default function Blocks() {
       else if (n === 0) { setCount(0); tone(990, 0.3, "triangle", 0.12); }
       else {
         clearInterval(timer);
-        setBoard(emptyBoard()); setScore(0); setClearing(new Set());
+        setBoard(emptyBoard(level)); setScore(0); setClearing(new Set());
         setPieces([pick(0), pick(level), pick(level)]);
         setScreen("play");
       }
@@ -122,13 +122,13 @@ export default function Blocks() {
     const clear = new Set<number>();
     let lines = 0;
     const check = (cells: number[]) => {
-      const real = cells.filter((x) => !HOLE.has(x));
+      const real = level === 2 ? cells.filter((x) => !HOLE.has(x)) : cells;
       if (real.length && real.every((x) => next[x])) { lines++; real.forEach((x) => clear.add(x)); }
     };
     for (let r = 0; r < 9; r++) check(Array.from({ length: 9 }, (_, c) => r * 9 + c));
     for (let c = 0; c < 9; c++) check(Array.from({ length: 9 }, (_, r) => r * 9 + c));
     for (let br = 0; br < 3; br++) for (let bc = 0; bc < 3; bc++) {
-      if (br === 1 && bc === 1) continue;
+      if (level === 2 && br === 1 && bc === 1) continue;
       const cells: number[] = [];
       for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cells.push((br * 3 + r) * 9 + bc * 3 + c);
       check(cells);
@@ -186,19 +186,25 @@ export default function Blocks() {
       const trial = [...board];
       preview.forEach((x) => { trial[x] = true; });
       const mark = (cells: number[]) => {
-        const real = cells.filter((x) => !HOLE.has(x));
+        const real = level === 2 ? cells.filter((x) => !HOLE.has(x)) : cells;
         if (real.length && real.every((x) => trial[x])) real.forEach((x) => hint.add(x));
       };
       for (let r = 0; r < 9; r++) mark(Array.from({ length: 9 }, (_, c) => r * 9 + c));
       for (let c = 0; c < 9; c++) mark(Array.from({ length: 9 }, (_, r) => r * 9 + c));
       for (let br = 0; br < 3; br++) for (let bc = 0; bc < 3; bc++) {
-        if (br === 1 && bc === 1) continue;
+        if (level === 2 && br === 1 && bc === 1) continue;
         const cells: number[] = [];
         for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) cells.push((br * 3 + r) * 9 + bc * 3 + c);
         mark(cells);
       }
     }
   }
+  useEffect(() => {
+    (window as unknown as { __blocks?: unknown }).__blocks = {
+      state: () => ({ screen, level, score, board: [...board], pieces }),
+      place, canPlace, fits,
+    };
+  });
   const pieceView = (piece: Piece, size: number) => piece.map((line, r) => (
     <span key={r} style={{ display: "flex", gap: 3 }}>
       {line.map((cell, c) => (
@@ -345,7 +351,7 @@ export default function Blocks() {
           <div className="bk-board" ref={boardRef}>
             {board.map((filled, i) => (
               <div key={i} className={"bk-cell" +
-                (HOLE.has(i) ? " hole" :
+                (level === 2 && HOLE.has(i) ? " hole" :
                  clearing.has(i) ? " clearing" :
                  hint.has(i) && !preview.has(i) ? " bk-hint" :
                  preview.has(i) ? (previewOk ? " bk-preview" : " bk-bad") :

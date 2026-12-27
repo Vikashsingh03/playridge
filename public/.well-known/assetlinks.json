@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.playridge.twa",
+        "sha256_cert_fingerprints": ["63:01:CE:2C:82:B9:71:B7:DD:48:64:B4:77:3C:82:BE:93:52:82:30:34:D0:BC:D2:D1:5E:5D:D3:33:0F:2E:D4"]
+      }
+    }]

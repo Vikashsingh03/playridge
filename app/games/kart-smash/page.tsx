@@ -66,11 +66,11 @@ const WHEELS = [
   { name: "Classic", color: "#ffffff", price: 0 }, { name: "Gold", color: "#FFC400", price: 120 },
   { name: "Neon", color: "#00E5FF", price: 200 }, { name: "Candy", color: "#FF4D8D", price: 300 },
 ];
-const BOT_NAMES = CHARACTERS.map((c) => c.name.charAt(0) + c.name.slice(1).toLowerCase());
+const BOT_NAMES = CHARACTERS.map((c) => c.name); /* exact list name: sir ke upar = leaderboard = garage */
 type Difficulty = "Easy" | "Medium" | "Hard" | "Extreme";
 const DIFF: Record<Difficulty, { speed: number; aimErr: number; fireGap: number; react: number; dmg: number }> = {
-  Easy: { speed: 0.82, aimErr: 0.30, fireGap: 1.7, react: 0.34, dmg: 0.7 },
-  Medium: { speed: 0.94, aimErr: 0.16, fireGap: 1.15, react: 0.22, dmg: 0.9 },
+  Easy: { speed: 0.78, aimErr: 0.38, fireGap: 2.1, react: 0.42, dmg: 0.55 },
+  Medium: { speed: 0.88, aimErr: 0.24, fireGap: 1.5, react: 0.3, dmg: 0.72 },
   Hard: { speed: 1.02, aimErr: 0.07, fireGap: 0.8, react: 0.14, dmg: 1.0 },
   Extreme: { speed: 1.10, aimErr: 0.03, fireGap: 0.55, react: 0.09, dmg: 1.15 },
 };
@@ -99,13 +99,13 @@ type Kart = {
   idx: number; id: string; name: string; color: string; bot: boolean; personality: Personality;
   x: number; z: number; y: number; vy: number; vx: number; vz: number; angle: number; steer: number; lvl: number; grounded: boolean;
   hp: number; alive: boolean; respawnT: number; kills: number; deaths: number; dmgDealt: number;
-  weapon: Weapon; ammo: number; reserve: Weapon; reserveAmmo: number; swapHeld: boolean; shieldT: number; boostT: number; magnetT: number; octoT: number;
+  weapon: Weapon; ammo: number; reserve: Weapon; reserveAmmo: number; swapHeld: boolean; shieldT: number; boostT: number; magnetT: number; octoT: number; beastT: number;
   fireCd: number; ramCd: number; hornCd: number; emote: number; emoteT: number;
   driftT: number; driftCharge: number; streak: number; streakT: number;
   input: Input; aiT: number; aiMx: number; aiMy: number; aiFire: boolean; aiDrift: boolean;
   strafe: number; stuckT: number; jumpHeld: boolean; portalCd: number; lastX: number; lastZ: number; wheelSpin: number;
-  smMx: number; smMy: number; smSteer: number; unstuckT: number;
-  kbx: number; kbz: number; coyote: number; jumpBuffer: number; prevGroundY: number;
+  smMx: number; smMy: number; smSteer: number; smThrottle: number; smGas: number; driftBlend: number; unstuckT: number;
+  kbx: number; kbz: number; coyote: number; jumpBuffer: number; prevGroundY: number; lootBag: PickupKind[]; lootCount: number; lootTier: number;
 };
 type Proj = { x: number; z: number; y: number; vx: number; vz: number; vy: number; kind: "bullet" | "rocket" | "mine"; owner: number; life: number; angle: number; dmg: number };
 type Pickup = { x: number; z: number; y: number; lvl: number; hx: number; hz: number; hlvl: number; kind: PickupKind; active: boolean; respawnT: number };
@@ -115,7 +115,7 @@ type RosterEntry = { id: string; name: string; bot: boolean; char?: number };
 type ViewKart = {
   idx: number; name: string; color: string; x: number; z: number; y: number; angle: number;
   hp: number; alive: boolean; kills: number; deaths: number; dmg: number; weapon: Weapon; ammo: number; reserve: Weapon; reserveAmmo: number; lvl: number;
-  shield: boolean; boost: boolean; magnet: boolean; drift: boolean; emote: number; speed: number; steer: number; octo: boolean;
+  shield: boolean; boost: boolean; magnet: boolean; drift: boolean; emote: number; speed: number; steer: number; octo: boolean; beast: boolean;
   vy: number; lateral: number; grounded: boolean;
 };
 
@@ -661,12 +661,12 @@ function makeKart(idx: number, e: RosterEntry, map: MapId): Kart {
     x: sx, z: sz, y: 0, vy: 0, vx: 0, vz: 0, lvl: 0, grounded: true,
     angle: Math.atan2(-sz, -sx), steer: 0,
     hp: 100, alive: true, respawnT: 0, kills: 0, deaths: 0, dmgDealt: 0,
-    weapon: "none", ammo: 0, reserve: "none", reserveAmmo: 0, swapHeld: false, shieldT: 0, boostT: 0, magnetT: 0, octoT: 0,
+    weapon: "none", ammo: 0, reserve: "none", reserveAmmo: 0, swapHeld: false, shieldT: 0, boostT: 0, magnetT: 0, octoT: 0, beastT: 0,
     fireCd: 0, ramCd: 0, hornCd: 0, emote: -1, emoteT: 0,
     driftT: 0, driftCharge: 0, streak: 0, streakT: 0,
     input: blankInput(), aiT: Math.random() * 0.2, aiMx: 0, aiMy: 0, aiFire: false, aiDrift: false,
     strafe: Math.random() < 0.5 ? 1 : -1, stuckT: 0, lastX: 0, lastZ: 0, wheelSpin: 0,
-    jumpHeld: false, portalCd: 0, smMx: 0, smMy: 0, smSteer: 0, unstuckT: 0, kbx: 0, kbz: 0, coyote: 0, jumpBuffer: 0, prevGroundY: 0,
+    jumpHeld: false, portalCd: 0, smMx: 0, smMy: 0, smSteer: 0, smThrottle: 0, smGas: 0, driftBlend: 0, unstuckT: 0, kbx: 0, kbz: 0, coyote: 0, jumpBuffer: 0, prevGroundY: 0, lootBag: [], lootCount: 0, lootTier: 0,
   };
 }
 function createSim(roster: RosterEntry[], diff: Difficulty, duration: MatchLength = RACE_TIME, map: MapId = "snow"): Sim {
@@ -711,7 +711,7 @@ function damage(sim: Sim, k: Kart, dmg: number, attacker: number, kx = 0, kz = 0
   let d = dmg;
   if (sim.tadgaT > 0) d *= 2;
   const atk = sim.karts[attacker];
-  if (atk && atk.bot) d *= DIFF[sim.diff].dmg;
+  if (atk && atk.bot) d *= DIFF[sim.diff].dmg; else if (atk && !atk.bot) d *= 1.3;
   if (atk && atk.bot && !k.bot) d = Math.min(d, 45); /* guard: no bot one-shot on a human (surge double-dmg rocket/bomb) */
   if (atk && attacker !== k.idx) atk.dmgDealt += Math.min(d, Math.max(0, k.hp)); /* tiebreak damage: actual HP removed, no self/shield credit */
   k.hp -= d;
@@ -720,7 +720,7 @@ function damage(sim: Sim, k: Kart, dmg: number, attacker: number, kx = 0, kz = 0
   sim.events.push({ k: "hit", x: k.x, z: k.z, a: k.idx, b: attacker, r: atk && attacker !== k.idx ? Math.atan2(atk.z - k.z, atk.x - k.x) : undefined });
   if (k.hp > 0) return;
   const crownBounty = atk && attacker !== k.idx && crownIdx(sim) === k.idx ? bountyFor(k.kills) : 0; /* before deaths++/kills++ mutate the tiebreak */
-  k.hp = 0; k.alive = false; k.respawnT = 2.5; k.deaths++; k.weapon = "none"; k.ammo = 0; k.reserve = "none"; k.reserveAmmo = 0; k.octoT = 0;
+  k.hp = 0; k.alive = false; k.respawnT = 2.5; k.deaths++; k.weapon = "none"; k.ammo = 0; k.reserve = "none"; k.reserveAmmo = 0; k.octoT = 0; k.beastT = 0;
   sim.events.push({ k: "boom", x: k.x, z: k.z, r: 130, a: attacker });
   sim.events.push({ k: "kill", a: attacker, b: k.idx });
   if (atk && attacker !== k.idx) {
@@ -752,7 +752,8 @@ function respawn(sim: Sim, k: Kart) {
   }
   k.x = best.x; k.z = best.z; k.y = 0; k.vy = 0; k.vx = 0; k.vz = 0; k.kbx = 0; k.kbz = 0; k.prevGroundY = 0; k.lvl = 0; k.grounded = true;
   k.angle = Math.atan2(-best.z, -best.x); k.hp = 100; k.alive = true;
-  k.shieldT = 2; k.boostT = 0; k.magnetT = 0; k.octoT = 0; k.weapon = "none"; k.ammo = 0; k.reserve = "none"; k.reserveAmmo = 0;
+  k.smSteer = 0; k.smThrottle = 0; k.smGas = 0; k.driftBlend = 0; k.steer = 0;
+  k.shieldT = 2; k.boostT = 0; k.magnetT = 0; k.octoT = 0; k.beastT = 0; k.weapon = "none"; k.ammo = 0; k.reserve = "none"; k.reserveAmmo = 0;
   sim.events.push({ k: "respawn", x: k.x, z: k.z, a: k.idx });
 }
 function nearestEnemy(sim: Sim, k: Kart): Kart | null {
@@ -928,18 +929,36 @@ function fireWeapon(sim: Sim, k: Kart) {
     }
   }
 }
-const GIFT_LOOT: PickupKind[] = [
-  "rocket", "rocket", "rocket", "mine", "mine", "mine",
-  "mg", "mg", "mg", "dhol", "dhol", "shield", "boost", "repair", "magnet",
+/* LOOT PROGRESSION (180s match ke andar): gift box khud update hota hai.
+   Tier time se badhta hai (0-60s Lv1, 60-120s Lv2, 120-180s Lv3) aur zyada
+   loot karne wala ek tier jaldi unlock kar sakta hai (4 gifts -> Lv2,
+   9 gifts -> Lv3), lekin time-tier se ek se zyada aage nahi — snowball cap.
+   Har tier: zyada ammo, strong weapons ke zyada chances, lambi utility.
+   Sab karts (player + bots) par same rule, isliye balance symmetric rehta hai. */
+const LOOT_POOLS: PickupKind[][] = [
+  ["rocket", "mine", "mg", "dhol", "shield", "boost"],
+  ["rocket", "rocket", "mine", "mine", "mg", "mg", "dhol", "dhol", "shield", "boost", "repair", "magnet"],
+  ["rocket", "rocket", "rocket", "mine", "mine", "mg", "mg", "dhol", "dhol", "dhol", "shield", "boost", "repair", "magnet"],
 ];
-const LOOT_AMMO: Partial<Record<PickupKind, number>> = { rocket: 6, mine: 4, mg: 30, dhol: 4 };
+const LOOT_AMMO_TIERS: Partial<Record<PickupKind, number>>[] = [
+  { rocket: 6, mine: 4, mg: 30, dhol: 4 },
+  { rocket: 9, mine: 6, mg: 45, dhol: 6 },
+  { rocket: 10, mine: 7, mg: 55, dhol: 7 },
+];
+const LOOT_AMMO: Partial<Record<PickupKind, number>> = LOOT_AMMO_TIERS[0];
+function lootTierFor(sim: Sim, k: Kart): number {
+  const frac = sim.duration > 0 ? sim.elapsed / sim.duration : 0;
+  const timeTier = frac >= 2 / 3 ? 2 : frac >= 1 / 3 ? 1 : 0;
+  const countTier = k.lootCount >= 9 ? 2 : k.lootCount >= 4 ? 1 : 0;
+  return Math.min(2, Math.max(timeTier, Math.min(countTier, timeTier + 1)));
+}
 /* same weapon dobara mile toh ammo judta hai — cap 2 gift ke barabar */
 const MAX_AMMO: Record<Exclude<Weapon, "none">, number> = { rocket: 12, mine: 8, mg: 60, dhol: 8 };
 /* fire button par range saaf: doori /10 = metre (gift arrow jaisi scale) */
 const WEAPON_RANGE: Record<Weapon, string> = { none: "NO WEAPON", rocket: "LONG · 130m", mine: "LOB · 32m", mg: "RAPID · 63m", dhol: "CLOSE 360° · 24m" };
-function giveLoot(sim: Sim, k: Kart, kind: PickupKind): string {
+function giveLoot(sim: Sim, k: Kart, kind: PickupKind, tier = 0): string {
   void sim;
-  const add = LOOT_AMMO[kind];
+  const add = LOOT_AMMO_TIERS[tier][kind];
   if (add) {
     const w = kind as Exclude<Weapon, "none">;
     if (k.weapon === "none") { k.weapon = w; k.ammo = add; return ` x${add}`; }
@@ -959,13 +978,13 @@ function giveLoot(sim: Sim, k: Kart, kind: PickupKind): string {
     }
     /* both slots full with other weapons: convert, never throw stock away */
     const cur = k.weapon as Exclude<Weapon, "none">;
-    const conv = Math.ceil(LOOT_AMMO[cur]! / 2);
+    const conv = Math.ceil(LOOT_AMMO_TIERS[tier][cur]! / 2);
     if (k.ammo < MAX_AMMO[cur]) {
       const before = k.ammo; k.ammo = Math.min(MAX_AMMO[cur], k.ammo + conv);
       return ` — slots full, converted to +${k.ammo - before} ${PICK_LABEL[cur]} ammo (${k.ammo} total)`;
     }
     const res = k.reserve as Exclude<Weapon, "none">;
-    const convR = Math.ceil(LOOT_AMMO[res]! / 2);
+    const convR = Math.ceil(LOOT_AMMO_TIERS[tier][res]! / 2);
     if (k.reserveAmmo < MAX_AMMO[res]) {
       const before = k.reserveAmmo; k.reserveAmmo = Math.min(MAX_AMMO[res], k.reserveAmmo + convR);
       return ` — slots full, converted to +${k.reserveAmmo - before} reserve ammo (${k.reserveAmmo} total)`;
@@ -975,10 +994,10 @@ function giveLoot(sim: Sim, k: Kart, kind: PickupKind): string {
   }
   /* utility never overwrites weapon/ammo/reserve */
   switch (kind) {
-    case "shield": k.shieldT = Math.max(k.shieldT, 6); break;
-    case "boost": k.boostT = Math.max(k.boostT, 4); break;
-    case "magnet": k.magnetT = Math.max(k.magnetT, 8); break;
-    case "repair": k.hp = Math.min(100, k.hp + 55); break;
+    case "shield": k.shieldT = Math.max(k.shieldT, 6 + tier); break;
+    case "boost": k.boostT = Math.max(k.boostT, 4 + tier); break;
+    case "magnet": k.magnetT = Math.max(k.magnetT, 8 + tier * 2); break;
+    case "repair": k.hp = Math.min(100, k.hp + 55 + tier * 10); break;
     default: break;
   }
   return k.weapon !== "none" ? ` — ${PICK_LABEL[k.weapon]} x${k.ammo} kept` : "";
@@ -997,9 +1016,20 @@ function applyPickup(sim: Sim, k: Kart, kind: PickupKind) {
      Alag weapon purane ko replace karta hai; same weapon ammo jodta hai;
      shield/boost/magnet/repair weapon ko chhoota hi nahi. */
   const unarmed = k.weapon === "none" && k.reserve === "none";
-  const WEAPONS_ONLY: PickupKind[] = sim.elapsed < 25 ? ["rocket", "rocket", "mine", "mine", "mg", "mg"] : ["rocket", "rocket", "mine", "mine", "mg", "mg", "dhol"]; /* early race mein shockwave nahi */
-  let got = unarmed ? WEAPONS_ONLY[Math.floor(Math.random() * WEAPONS_ONLY.length)]
-    : GIFT_LOOT[Math.floor(Math.random() * GIFT_LOOT.length)];
+  k.lootCount++;
+  const tier = lootTierFor(sim, k);
+  if (tier > k.lootTier) {
+    k.lootTier = tier;
+    k.lootBag = []; /* purana bag hatao — naya tier turant lagu */
+    sim.events.push({ k: "banner", text: `LOOT LEVEL ${tier + 1} — BETTER GIFTS!`, color: GOLD, a: k.idx });
+  }
+  if (!k.lootBag.length) {
+    k.lootBag = [...LOOT_POOLS[tier]];
+    for (let i = k.lootBag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [k.lootBag[i], k.lootBag[j]] = [k.lootBag[j], k.lootBag[i]]; }
+  }
+  let gotIdx = k.lootBag.findIndex((g) => g !== k.weapon && g !== k.reserve && (unarmed ? !!LOOT_AMMO[g] : true));
+  if (gotIdx < 0) gotIdx = 0;
+  let got = k.lootBag.splice(gotIdx, 1)[0];
   let comeback = false;
   if (kind !== "surprise" && !unarmed) {
     const sorted = [...sim.karts].sort((a, b) => b.kills - a.kills || b.dmgDealt - a.dmgDealt || a.deaths - b.deaths);
@@ -1009,17 +1039,20 @@ function applyPickup(sim: Sim, k: Kart, kind: PickupKind) {
       got = k.shieldT > 3 ? "repair" : k.hp < 75 && Math.random() < 0.65 ? "repair" : "shield";
     }
   }
-  const ammoTxt = giveLoot(sim, k, got);
+  const ammoTxt = giveLoot(sim, k, got, tier);
   if (kind === "surprise") {
-    /* sunehra Rahasya Box: loot + 25 HP + 8s OCTO RIDER */
-    k.hp = Math.min(100, k.hp + 25);
-    k.octoT = 8;
-    sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `Mystery Box: ${PICK_LABEL[got]}${ammoTxt}!`, color: GOLD });
-    sim.events.push({ k: "banner", text: "OCTO RIDER! 8s", color: "#C084FC", a: k.idx });
-    sim.events.push({ k: "octo", x: k.x, z: k.z, a: k.idx });
+    /* sunehra Mystery Box, loot level ke saath vehicle transform:
+       Lv1 OCTO 8s, Lv2 OCTO 10s + shield, Lv3 KHATARNAK BEAST 10s (ram damage) */
+    const beast = tier >= 2;
+    k.hp = Math.min(100, k.hp + (beast ? 40 : 25));
+    if (beast) { k.beastT = 10; k.octoT = 0; }
+    else { k.octoT = tier === 1 ? 10 : 8; k.beastT = 0; if (tier === 1) k.shieldT = Math.max(k.shieldT, 4); }
+    sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `Mystery Box Lv${tier + 1}: ${PICK_LABEL[got]}${ammoTxt}!`, color: GOLD });
+    sim.events.push({ k: "banner", text: beast ? "BEAST RIDER! 10s" : `OCTO RIDER! ${tier === 1 ? 10 : 8}s`, color: beast ? "#FF3355" : "#C084FC", a: k.idx });
+    sim.events.push({ k: beast ? "beast" : "octo", x: k.x, z: k.z, a: k.idx });
     return;
   }
-  sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `${comeback ? "Comeback Gift" : "Gift"}: ${PICK_LABEL[got]}${ammoTxt}!`, color: PICK_COLOR[got] });
+  sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `${comeback ? "Comeback Gift" : "Gift"} Lv${tier + 1}: ${PICK_LABEL[got]}${ammoTxt}!`, color: PICK_COLOR[got] });
 }
 function stepSim(sim: Sim, dt: number) {
   if (sim.phase === "count") {
@@ -1032,7 +1065,7 @@ function stepSim(sim: Sim, dt: number) {
   if (sim.tadgaT > 0) sim.tadgaT -= dt;
   if ((sim.tadgaStage === 0 && sim.timeLeft <= sim.duration * 95 / 180) || (sim.tadgaStage === 1 && sim.timeLeft <= sim.duration * 32 / 180)) {
     sim.tadgaStage++; sim.tadgaT = sim.tadgaStage === 1 ? 22 : 16;
-    sim.events.push({ k: "surge" });
+    sim.events.push({ k: "surge", r: sim.tadgaT });
   }
   if (sim.timeLeft <= 0) { sim.timeLeft = 0; sim.phase = "over"; sim.events.push({ k: "over" }); return; }
   const D = DIFF[sim.diff];
@@ -1042,6 +1075,7 @@ function stepSim(sim: Sim, dt: number) {
     if (k.boostT > 0) k.boostT -= dt;
     if (k.magnetT > 0) k.magnetT -= dt;
     if (k.octoT > 0) k.octoT -= dt;
+    if (k.beastT > 0) k.beastT -= dt;
     if (k.emoteT > 0) { k.emoteT -= dt; if (k.emoteT <= 0) k.emote = -1; }
     if (k.streakT > 0) { k.streakT -= dt; if (k.streakT <= 0) k.streak = 0; }
     if (!k.alive) { k.respawnT -= dt; if (k.respawnT <= 0) respawn(sim, k); continue; }
@@ -1065,22 +1099,32 @@ function stepSim(sim: Sim, dt: number) {
       /* player controls: steer turns the kart directly, gas = full forward,
          brake = reverse. (Old code chased a camera-relative target heading,
          so holding steer/pedal spun the kart in place.) */
-      const turnRate = physTurnRate({ mode: "direct", drifting: inp.drift, grounded: k.grounded, surface, speed });
-      /* butter-smooth steering: exponential ease in/out, no jerk on tap/release */
-      k.smSteer += (inp.steer - k.smSteer) * (1 - Math.exp(-dt / 0.07));
+      const trN = physTurnRate({ mode: "direct", drifting: false, grounded: k.grounded, surface, speed });
+      const trD = physTurnRate({ mode: "direct", drifting: true, grounded: k.grounded, surface, speed });
+      const turnRate = trN + (trD - trN) * k.driftBlend; /* drift turn gradual */
+      /* steer ease: dabane par naram, chhodne par tez wapas */
+      k.smSteer += (inp.steer - k.smSteer) * (1 - Math.exp(-dt / (inp.steer !== 0 ? 0.09 : 0.055)));
       if (Math.abs(k.smSteer) < 0.002 && inp.steer === 0) k.smSteer = 0;
       k.angle += k.smSteer * turnRate * dt;
       k.steer = k.smSteer;
-      throttle = inp.brake ? -0.55 : inp.gas ? 1 : 0.85;
+      throttle = inp.brake ? -0.6 : inp.gas ? 1 : 0.72;
     } else if (mag > 0.12) {
       const want = Math.atan2(inp.my, inp.mx);
       const diff = angDiff(want, k.angle);
-      const turnRate = physTurnRate({ mode: "chase", drifting: inp.drift, grounded: k.grounded, surface, speed });
+      const trN = physTurnRate({ mode: "chase", drifting: false, grounded: k.grounded, surface, speed });
+      const trD = physTurnRate({ mode: "chase", drifting: true, grounded: k.grounded, surface, speed });
+      const turnRate = trN + (trD - trN) * k.driftBlend;
       const turn = clamp(diff, -turnRate * dt, turnRate * dt);
       k.angle += turn; k.steer = clamp(diff, -1, 1);
       throttle = Math.abs(diff) > 2.45 ? -0.42 : mag;
-    } else k.steer *= 0.8;
+    } else { k.smSteer += (0 - k.smSteer) * (1 - Math.exp(-dt / 0.055)); if (Math.abs(k.smSteer) < 0.002) k.smSteer = 0; k.steer = k.smSteer; }
     const drifting = inp.drift && speed > 150 && k.grounded;
+    k.driftBlend += ((drifting ? 1 : 0) - k.driftBlend) * (1 - Math.exp(-dt / 0.13));
+    if (k.driftBlend < 0.01 && !drifting) k.driftBlend = 0;
+    /* gas/brake/throttle gradual: pedal dabte hi speed jump nahi */
+    k.smGas += ((inp.gas && !k.bot ? 1 : 0) - k.smGas) * (1 - Math.exp(-dt / 0.35));
+    k.smThrottle += (throttle - k.smThrottle) * (1 - Math.exp(-dt / (inp.brake ? 0.13 : inp.gas ? 0.2 : 0.28)));
+    throttle = k.smThrottle;
     const ca0 = Math.cos(k.angle), sa0 = Math.sin(k.angle);
     const slipAngle = Math.atan2(-k.vx * sa0 + k.vz * ca0, Math.abs(k.vx * ca0 + k.vz * sa0) + 1);
     { const dr = updateDrift({ charge: k.driftCharge, drifting, grounded: k.grounded, slipAngle, steer: k.steer, speed, dt });
@@ -1095,8 +1139,8 @@ function stepSim(sim: Sim, dt: number) {
       if (fh.l === bh.l && Math.abs(fh.y - bh.y) < 40) slope = (fh.y - bh.y) / 96;
     }
     const drive = stepDrive({ vx: k.vx, vz: k.vz, angle: k.angle, throttle,
-      boost: k.boostT > 0, octo: k.octoT > 0, botSpeedMul: k.bot ? D.speed : 1,
-      drifting, grounded: k.grounded, surface, slope, dt });
+      boost: k.boostT > 0, boostMul: 1 + 0.52 * k.smGas, octo: k.octoT > 0 || k.beastT > 0, botSpeedMul: k.bot ? D.speed : 1,
+      drifting, driftBlend: k.driftBlend, grounded: k.grounded, surface, slope, dt });
     k.vx = drive.vx; k.vz = drive.vz;
     const f = drive.forward;
     const prevX = k.x, prevZ = k.z, wasGrounded = k.grounded;
@@ -1118,9 +1162,9 @@ function stepSim(sim: Sim, dt: number) {
        mein pin ho toh sabse khuli disha sample karke wahan shove karo */
     if (!k.bot) {
       if (k.unstuckT > 0) k.unstuckT -= dt;
-      else if (throttle > 0.5 && speed < 34 && sim.elapsed > 3 && k.grounded) {
+      else if (throttle > 0.4 && speed < 65 && sim.elapsed > 2 && k.grounded) {
         k.stuckT += dt;
-        if (k.stuckT > 0.7) {
+        if (k.stuckT > 0.4) {
           k.stuckT = 0; k.unstuckT = 1.4;
           let bestA = k.angle + Math.PI, bestScore = -Infinity;
           for (let i = 0; i < 12; i++) {
@@ -1181,7 +1225,7 @@ function stepSim(sim: Sim, dt: number) {
         if (crest.airborne && crest.vy > 0) k.vy = crest.vy; /* ramp crest launch */
         const vs = stepVertical({ y: k.y, vy: k.vy, groundY: fl.y, dt });
         k.y = vs.y; k.vy = vs.vy; k.grounded = vs.grounded;
-        if (fl.l === 2 && k.y > TUN_Y + 108) { k.y = TUN_Y + 108; if (k.vy > 0) k.vy = 0; k.grounded = false; } /* tunnel roof */
+        if (fl.l === 2 && !fl.ramp && k.y > TUN_Y + 108) { k.y = TUN_Y + 108; if (k.vy > 0) k.vy = 0; k.grounded = false; } /* tunnel roof */
         if (vs.grounded) {
           if (vs.landImpact > 260) sim.events.push({ k: "land", x: k.x, z: k.z, a: k.idx });
           const keep = landingSpeedKeep(vs.landImpact); k.vx *= keep; k.vz *= keep;
@@ -1227,8 +1271,8 @@ function stepSim(sim: Sim, dt: number) {
     if (hit) {
       a.x = hit.a.x; a.z = hit.a.z; a.vx = hit.a.vx; a.vz = hit.a.vz;
       b.x = hit.b.x; b.z = hit.b.z; b.vx = hit.b.vx; b.vz = hit.b.vz;
-      if (a.boostT > 0 && hit.impact > 240 && a.ramCd <= 0) { a.ramCd = 0.9; damage(sim, b, 18, a.idx, hit.nx * 420, hit.nz * 420); }
-      if (b.boostT > 0 && hit.impact > 240 && b.ramCd <= 0) { b.ramCd = 0.9; damage(sim, a, 18, b.idx, -hit.nx * 420, -hit.nz * 420); }
+      if ((a.boostT > 0 || a.beastT > 0) && hit.impact > (a.beastT > 0 ? 180 : 240) && a.ramCd <= 0) { a.ramCd = 0.9; damage(sim, b, a.beastT > 0 ? 24 : 18, a.idx, hit.nx * (a.beastT > 0 ? 560 : 420), hit.nz * (a.beastT > 0 ? 560 : 420)); }
+      if ((b.boostT > 0 || b.beastT > 0) && hit.impact > (b.beastT > 0 ? 180 : 240) && b.ramCd <= 0) { b.ramCd = 0.9; damage(sim, a, b.beastT > 0 ? 24 : 18, b.idx, -hit.nx * (b.beastT > 0 ? 560 : 420), -hit.nz * (b.beastT > 0 ? 560 : 420)); }
     }
   }
   /* projectiles */
@@ -1458,7 +1502,7 @@ type KartMesh = {
   paint: THREE.MeshStandardMaterial[]; paintKey: string; glowMat: THREE.MeshBasicMaterial;
   shield: THREE.Mesh; flames: THREE.Mesh[]; nameSprite: THREE.Sprite; nameCanvas: HTMLCanvasElement;
   nameKey: string; nameHp: number; nameMe: boolean; nameColor: string; emoteSprite: THREE.Sprite; emoteKey: number; prevY: number; squash: number; pop: number;
-  octo: THREE.Group; octoOn: boolean; normalParts: THREE.Object3D[]; roll: number; pitch: number;
+  octo: THREE.Group; octoOn: boolean; beast: THREE.Group; beastOn: boolean; normalParts: THREE.Object3D[]; roll: number; pitch: number;
   mounts: Record<Exclude<Weapon, "none">, BuiltWeaponMount>; fireT: number; prevAmmo: number; prevWeapon: Weapon;
 };
 type ProjView = { x: number; z: number; y: number; kind: "bullet" | "rocket" | "mine"; angle: number; owner: number };
@@ -1493,8 +1537,8 @@ class Scene3D {
   constructor(container: HTMLElement) {
     const mobile = Math.min(window.innerWidth, window.innerHeight) < 820 && window.matchMedia("(pointer:coarse)").matches; /* chhoti desktop window mobile nahi — DPR 1.75 milega */
     this.mobile = mobile;
-    this.renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: "high-performance", stencil: false, alpha: false });
-    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.6); this.pixelRatio = Math.min(this.basePixelRatio, mobile ? 1.0 : 1.25); this.qualityTier = 1; /* initial DPR cap: mobile 1.5 / desktop 1.75 — full 2.0 phone GPU ko garam karta tha; ladder yahin se neeche jaata hai */
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", stencil: false, alpha: false });
+    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, mobile ? 1.75 : 2); this.pixelRatio = Math.min(this.basePixelRatio, mobile ? 1.5 : 1.75); this.qualityTier = 1; /* initial DPR cap: mobile 1.5 / desktop 1.75 = ladder tier 1; tier 0 (mobile 1.75 / desktop 2) adaptQuality tabhi dega jab FPS headroom prove ho — sharp bina lag risk */
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = !mobile; /* mobile: blob shadows only, shadow sampling bhi off */
     this.renderer.shadowMap.type = mobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -1608,7 +1652,7 @@ class Scene3D {
     this.initTrails();
   }
   initTrails(){
-    this.trailMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(10,44),
+    this.trailMesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(14,52),
       new THREE.MeshBasicMaterial({transparent:true,opacity:.24,depthWrite:false}),180);
     this.trailMesh.frustumCulled=false; this.trailMesh.renderOrder=2;
     const zero=new THREE.Matrix4().makeScale(0,0,0);
@@ -1752,26 +1796,26 @@ class Scene3D {
       if (s.k === "deck") {
         this.addBox(G, s.w, 20, s.d, s.x, DECK_Y - 10, s.z, P.deck, 0.55);
         const L = alongX ? s.w : s.d, Wd = alongX ? s.d : s.w;
-        const strip = buildRoadStrip(L, Wd - 70, { tint: id === "desert" ? "#46362C" : id === "candy" ? "#3D2B3D" : "#313847" });
-        strip.position.set(s.x, DECK_Y + 4, s.z);
+        const strip = buildRoadStrip(L, Wd - 70, { kerbH: 5, tint: id === "desert" ? "#46362C" : id === "candy" ? "#3D2B3D" : "#313847" });
+        strip.position.set(s.x, DECK_Y + 0.6, s.z); /* road surface = physics floor, kart tyre andar nahi */
         strip.rotation.y = alongX ? Math.PI / 2 : 0;
         G.add(strip);
         /* accent edge trim + underside cross-beams: flyover ground se padha jaye */
         for (const sd of [-1, 1]) {
-          if (alongX) this.addBox(G, s.w, 9, 17, s.x, DECK_Y + 3, s.z + sd * (s.d / 2 - 9), P.accent, 0.5);
-          else this.addBox(G, 17, 9, s.d, s.x + sd * (s.w / 2 - 9), DECK_Y + 3, s.z, P.accent, 0.5);
+          if (alongX) this.addBox(G, s.w, 4, 17, s.x, DECK_Y + 1, s.z + sd * (s.d / 2 - 9), P.accent, 0.5);
+          else this.addBox(G, 17, 4, s.d, s.x + sd * (s.w / 2 - 9), DECK_Y + 1, s.z, P.accent, 0.5);
         }
         for (let t = -L / 2 + 230; t <= L / 2 - 200; t += 460) {
           if (alongX) this.addBox(G, 54, 34, s.d - 34, s.x + t, DECK_Y - 27, s.z, P.deck, 0.65);
           else this.addBox(G, s.w - 34, 34, 54, s.x, DECK_Y - 27, s.z + t, P.deck, 0.65);
         }
         const ao = new THREE.Mesh(new THREE.PlaneGeometry(s.w + 96, s.d + 96), this.aoMaterial());
-        ao.rotation.x = -Math.PI / 2; ao.position.set(s.x, 6.2, s.z); ao.renderOrder = 1; G.add(ao);
+        ao.rotation.x = -Math.PI / 2; ao.position.set(s.x, 0.9, s.z); ao.renderOrder = 1; G.add(ao);
       } else if (s.k === "tunnel") {
         this.addBox(G, s.w, 14, s.d, s.x, TUN_Y - 7, s.z, P.tunnel, 0.85);
         const L = alongX ? s.w : s.d, Wd = alongX ? s.d : s.w;
-        const strip = buildRoadStrip(L, Wd - 70, { tint: "#2A2F3A" });
-        strip.position.set(s.x, TUN_Y + 2, s.z);
+        const strip = buildRoadStrip(L, Wd - 70, { kerbH: 5, tint: "#2A2F3A" });
+        strip.position.set(s.x, TUN_Y + 0.6, s.z);
         strip.rotation.y = alongX ? Math.PI / 2 : 0;
         G.add(strip);
         const dress = buildTunnelDressing(id, L, Wd); /* lights/hazard/exit frames, 2 draws */
@@ -1780,13 +1824,13 @@ class Scene3D {
         tunnelDress.push(dress); G.add(dress);
         /* roof slab (ground ke barabar) + ground par curb outline taaki route dikhe */
         const roofMesh = new THREE.Mesh(this.unitBox, [roofMat, roofMat, roofMat, ceilMat, roofMat, roofMat]);
-        roofMesh.scale.set(s.w + 76, 16, s.d + 76); roofMesh.position.set(s.x, -4, s.z);
+        roofMesh.scale.set(s.w + 76, 16, s.d + 76); roofMesh.position.set(s.x, -8.4, s.z); /* top ground se neeche: upar chalne par kart andar nahi */
         roofMesh.castShadow = true; roofMesh.receiveShadow = true; roof.add(roofMesh);
         const cw = s.w + 76, cd = s.d + 76;
-        this.addBox(G, cw, 14, 22, s.x, 7, s.z - cd / 2 + 11, P.accent, 0.55);
-        this.addBox(G, cw, 14, 22, s.x, 7, s.z + cd / 2 - 11, P.accent, 0.55);
-        this.addBox(G, 22, 14, cd, s.x - cw / 2 + 11, 7, s.z, P.accent, 0.55);
-        this.addBox(G, 22, 14, cd, s.x + cw / 2 - 11, 7, s.z, P.accent, 0.55);
+        this.addBox(G, cw, 3, 22, s.x, 1, s.z - cd / 2 + 11, P.accent, 0.55);
+        this.addBox(G, cw, 3, 22, s.x, 1, s.z + cd / 2 - 11, P.accent, 0.55);
+        this.addBox(G, 22, 3, cd, s.x - cw / 2 + 11, 1, s.z, P.accent, 0.55);
+        this.addBox(G, 22, 3, cd, s.x + cw / 2 - 11, 1, s.z, P.accent, 0.55);
       } else { /* ramp slab: rotated box, top surface endpoints par exact */
         const L = s.ax === "x" ? s.w : s.d, Wd = s.ax === "x" ? s.d : s.w;
         const dy = s.y1 - s.y0, hyp = Math.hypot(L, dy), ang = Math.atan2(dy, L);
@@ -1795,10 +1839,10 @@ class Scene3D {
         if (s.ax === "x") this.addBox(G, hyp, 18, Wd, s.x, midY - 9, s.z, col, 0.65, 0, ang);
         else this.addBox(G, Wd, 18, hyp, s.x, midY - 9, s.z, col, 0.65, -ang, 0);
         { const wrap = new THREE.Group();
-          const strip = buildRoadStrip(hyp, Wd - 70, { tint: s.k === "tramp" ? "#2A2F3A" : id === "desert" ? "#46362C" : id === "candy" ? "#3D2B3D" : "#313847" });
+          const strip = buildRoadStrip(hyp, Wd - 70, { kerbH: 5, tint: s.k === "tramp" ? "#2A2F3A" : id === "desert" ? "#46362C" : id === "candy" ? "#3D2B3D" : "#313847" });
           strip.rotation.y = s.ax === "x" ? Math.PI / 2 : 0;
           wrap.add(strip);
-          wrap.position.set(s.x, midY + 3, s.z);
+          wrap.position.set(s.x, midY + 0.6, s.z);
           if (s.ax === "x") wrap.rotation.z = ang; else wrap.rotation.x = -ang;
           G.add(wrap); }
         /* side rails following the slope + centre chevron dashes */
@@ -1816,7 +1860,7 @@ class Scene3D {
         }
         for (let i = -1; i <= 1; i++) {
           const t = i * 0.28, px = s.ax === "x" ? s.x + t * L : s.x, pz = s.ax === "z" ? s.z + t * L : s.z;
-          const py = midY + t * dy + 4;
+          const py = midY + t * dy - 1.6;
           if (s.ax === "x") this.addBox(G, 90, 5, 18, px, py, pz, "#FFFFFF", 0.5, 0, ang);
           else this.addBox(G, 18, 5, 90, px, py, pz, "#FFFFFF", 0.5, -ang, 0);
         }
@@ -1826,7 +1870,7 @@ class Scene3D {
           const half = Wd / 2 + 24;
           { const dir = atMin ? 1 : -1; /* chevron apron: tunnel entry door se dikhe */
             for (let i = 0; i < 3; i++) {
-              const off2 = 70 + i * 90, py2 = -(off2 / L) * 135 + 6, col2 = i % 2 ? "#FFFFFF" : P.accent;
+              const off2 = 70 + i * 90, py2 = -(off2 / L) * 135 + 1, col2 = i % 2 ? "#FFFFFF" : P.accent;
               if (s.ax === "x") this.addBox(G, 30, 6, Wd - 70, ex + dir * off2, py2, ez, col2, 0.5, 0, ang);
               else this.addBox(G, Wd - 70, 6, 30, ex, py2, ez + dir * off2, col2, 0.5, -ang, 0);
             } }
@@ -1872,7 +1916,7 @@ class Scene3D {
         blk.castShadow = true; blk.receiveShadow = true; G.add(blk); }
       this.addBox(G, b.w + 18, 14, b.d + 18, b.x, base + 94, b.z, P.accent, 0.55);
       if (b.l !== 2) { const bao = new THREE.Mesh(new THREE.PlaneGeometry(b.w + 76, b.d + 76), this.aoMaterial());
-        bao.rotation.x = -Math.PI / 2; bao.position.set(b.x, base + 5.4, b.z); bao.renderOrder = 1; G.add(bao); }
+        bao.rotation.x = -Math.PI / 2; bao.position.set(b.x, base + 0.9, b.z); bao.renderOrder = 1; G.add(bao); }
     }
     /* deck pillars (ground hiding spots, collision allWalls mein hai) */
     for (const [px, pz] of pillarSpots(id)) {
@@ -1881,7 +1925,7 @@ class Scene3D {
     }
     /* spawn pads */
     m.spawns.forEach(([sx, sz], i) => {
-      this.addBox(G, 120, 5, 120, sx, 3, sz, KART_COLORS[i % TOTAL], 0.6);
+      this.addBox(G, 120, 3, 120, sx, 0.8, sz, KART_COLORS[i % TOTAL], 0.6);
     });
     /* ground road network (visual): har map ka apna route shape — spawns,
        ramp mouths aur tunnel mouths judte hain. Kerb-less flat strips,
@@ -1899,7 +1943,7 @@ class Scene3D {
       const alongX = w >= d;
       const strip = buildRoadStrip(alongX ? w : d, alongX ? d : w,
         { kerbs: false, tint: id === "desert" ? "#46362C" : id === "candy" ? "#3D2B3D" : "#313847" });
-      strip.position.set(cx, 6.6 + i * 0.4, cz);
+      strip.position.set(cx, 0.25 + i * 0.06, cz); /* pehle 6.6+ tha: kart road ke andar dhansa dikhta tha */
       strip.rotation.y = alongX ? Math.PI / 2 : 0;
       G.add(strip);
     });
@@ -2082,6 +2126,38 @@ class Scene3D {
         wheels.push(wheel); if (wz === 46) frontPivots.push(pivot);
       }
     }
+
+    /* BEAST RIDER (Loot Lv3 golden): khatarnak armored vehicle — kaala hull,
+       laal aankhein, seeng/spikes, daant wala jaw, bade pahiye. Driver upar. */
+    const beast = new THREE.Group(); beast.visible = false; beast.scale.setScalar(1.22); beast.position.y = -3; body.add(beast);
+    {
+      const blk = this.mat("#171B26", 0.42, 0.35), red = this.mat("#DC2626", 0.35), steel = this.mat("#94A3B8", 0.28, 0.7), wht2 = this.mat("#F8FAFC", 0.35);
+      const eyeR = new THREE.MeshBasicMaterial({ color: 0xFF2233 });
+      const hullB = new THREE.Mesh(new THREE.CapsuleGeometry(32, 80, 6, 18), blk);
+      hullB.rotation.x = Math.PI / 2; hullB.scale.set(1.15, 1, 0.52); hullB.position.set(0, 28, 0); hullB.castShadow = true; beast.add(hullB);
+      const spine = new THREE.Mesh(new THREE.CapsuleGeometry(24, 62, 6, 16), red);
+      spine.rotation.x = Math.PI / 2; spine.scale.set(0.95, 1, 0.42); spine.position.set(0, 42, -6); beast.add(spine);
+      const jaw = new THREE.Mesh(new THREE.SphereGeometry(28, 20, 16), blk);
+      jaw.scale.set(1.05, 0.55, 1.35); jaw.position.set(0, 26, 62); beast.add(jaw);
+      for (let i = -2; i <= 2; i++) { const tooth = new THREE.Mesh(new THREE.ConeGeometry(4.5, 16, 8), wht2); tooth.rotation.x = Math.PI; tooth.position.set(i * 11, 22, 92 - Math.abs(i) * 4); beast.add(tooth); }
+      for (const sd of [-1, 1]) {
+        const eyeB = new THREE.Mesh(new THREE.SphereGeometry(7, 14, 12), eyeR); eyeB.scale.set(1.25, 0.7, 0.55); eyeB.position.set(sd * 17, 46, 78); beast.add(eyeB);
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(8, 52, 10), steel); horn.rotation.set(-0.9, 0, sd * 0.55); horn.position.set(sd * 34, 66, 38); beast.add(horn);
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(7, 58, 8), steel); blade.rotation.set(Math.PI / 2 + 0.25, 0, sd * 0.35); blade.position.set(sd * 44, 34, 30); beast.add(blade);
+        const exhB = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 44, 16), blk); exhB.rotation.x = 0.95; exhB.position.set(sd * 25, 60, -66); beast.add(exhB);
+        const tipB = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 7, 16), eyeR); tipB.rotation.x = 0.95; tipB.position.set(sd * 25, 74, -82); beast.add(tipB);
+      }
+      for (let i = 0; i < 5; i++) { const spike = new THREE.Mesh(new THREE.ConeGeometry(6.5, 30 - i * 2, 8), steel); spike.rotation.x = -0.35; spike.position.set(0, 62, 28 - i * 22); beast.add(spike); }
+      const seatB = new THREE.Mesh(new THREE.CapsuleGeometry(18, 20, 6, 14), blk); seatB.scale.set(1, 0.85, 0.42); seatB.position.set(0, 50, -36); seatB.rotation.x = -0.16; beast.add(seatB);
+      for (const sd of [-1, 1]) for (const wz of [48, -48]) {
+        const pivot = new THREE.Group(); pivot.position.set(sd * 48, 27, wz); beast.add(pivot);
+        const wheel = new THREE.Group(); pivot.add(wheel);
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(27, 27, 20, 26), this.mat("#111827", 0.92)); tire.rotation.z = Math.PI / 2; tire.castShadow = true; wheel.add(tire);
+        const ringB = new THREE.Mesh(new THREE.TorusGeometry(17, 3.2, 10, 28), eyeR); ringB.rotation.y = Math.PI / 2; ringB.position.x = sd * 9.5; wheel.add(ringB);
+        const hubB = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 20, 16), steel); hubB.rotation.z = Math.PI / 2; wheel.add(hubB);
+        wheels.push(wheel); if (wz === 48) frontPivots.push(pivot);
+      }
+    }
     const shield = new THREE.Mesh(new THREE.SphereGeometry(60, 20, 14),
       new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     shield.position.y = 38; shield.visible = false; group.add(shield);
@@ -2097,6 +2173,9 @@ class Scene3D {
     const octoWheels = new Set<THREE.Object3D>();
     octo.traverse((o) => { if (wheels.includes(o as THREE.Group)) { let p: THREE.Object3D | null = o; while (p && p.parent !== octo) p = p.parent; if (p) octoWheels.add(p); } });
     this.mergeStatic(octo, { keep: octoWheels });
+    const beastWheels = new Set<THREE.Object3D>();
+    beast.traverse((o) => { if (wheels.includes(o as THREE.Group)) { let q: THREE.Object3D | null = o; while (q && q.parent !== beast) q = q.parent; if (q) beastWheels.add(q); } });
+    this.mergeStatic(beast, { keep: beastWheels });
     const mounts = {
       rocket: buildWeaponMount("rocket"), mine: buildWeaponMount("mine"),
       mg: buildWeaponMount("mg"), dhol: buildWeaponMount("dhol"),
@@ -2112,12 +2191,12 @@ class Scene3D {
       this.mergeStatic(m.recoil, { keep, vcClass: "weapon" });
       body.add(m.group);
     }
-    const bodyKeep = new Set<THREE.Object3D>([octo, ...flames, ...Object.values(mounts).map((m) => m.group)]);
+    const bodyKeep = new Set<THREE.Object3D>([octo, beast, ...flames, ...Object.values(mounts).map((m) => m.group)]);
     body.traverse((o) => { if (wheels.includes(o as THREE.Group)) { let p: THREE.Object3D | null = o; while (p && p.parent !== body) p = p.parent; if (p) bodyKeep.add(p); } });
     this.mergeStatic(body, { keep: bodyKeep, category: (m) => (m.name === "driver" ? "driver" : ""), keepMats: new Set<THREE.Material>([paint, paintDark, wheelMat]) });
-    normalParts = body.children.filter((o) => o !== octo && !Object.values(mounts).some((m) => m.group === o));
+    normalParts = body.children.filter((o) => o !== octo && o !== beast && !Object.values(mounts).some((m) => m.group === o));
     this.scene.add(group);
-    return { group, body, wheels, frontPivots, paint: [paint, paintDark, wheelMat], paintKey: color, glowMat, shield, flames, nameSprite, nameCanvas, nameKey: "", nameHp: -1, nameMe: false, nameColor: "", emoteSprite, emoteKey: -2, prevY: 0, squash: 0, pop: 0, octo, octoOn: false, normalParts, roll: 0, pitch: 0, mounts, fireT: 0, prevAmmo: 0, prevWeapon: "none" };
+    return { group, body, wheels, frontPivots, paint: [paint, paintDark, wheelMat], paintKey: color, glowMat, shield, flames, nameSprite, nameCanvas, nameKey: "", nameHp: -1, nameMe: false, nameColor: "", emoteSprite, emoteKey: -2, prevY: 0, squash: 0, pop: 0, octo, octoOn: false, beast, beastOn: false, normalParts, roll: 0, pitch: 0, mounts, fireT: 0, prevAmmo: 0, prevWeapon: "none" };
   }
   drawName(km: KartMesh, name: string, hp: number, color: string, me: boolean) {
     const hpBucket = Math.round(hp / 3);
@@ -2165,7 +2244,7 @@ class Scene3D {
        Variant per pickup kind; merged by material for draw calls. */
     const built = buildApprovedGiftBox(kind === "surprise" ? 0 : PICK_CODE[kind] % 4);
     const outer = new THREE.Group();
-    built.group.scale.setScalar(0.92); /* gift kart (~120 wide) se saaf chota */
+    built.group.scale.setScalar(0.58); /* gift kart (~120 wide) se saaf chota */
     built.group.position.y = -68; /* base hover same, sirf size chota */
     outer.add(built.group);
     this.mergeStatic(outer);
@@ -2258,7 +2337,7 @@ class Scene3D {
     if (tier === this.qualityTier) return;
     const prevShadowOn = this.renderer.shadowMap.enabled, prevShadowType = this.renderer.shadowMap.type;
     this.qualityTier = tier;
-    this.pixelRatio = Math.min(this.basePixelRatio, (this.mobile ? [1.25, 1.05, 0.9, 0.75] : [1.6, 1.3, 1.1, 0.9])[tier]);
+    this.pixelRatio = Math.min(this.basePixelRatio, (this.mobile ? [1.75, 1.5, 1.25, 1.0] : [2, 1.75, 1.5, 1.25])[tier]);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.particleScale = [1, 0.65, 0.4, 0.25][tier];
     /* shadows: desktop 1024 soft -> 512 PCF -> off; mobile blob shadows only, hamesha off */
@@ -2287,14 +2366,14 @@ class Scene3D {
      headroom match mein hi prove hota hai, warna menu->match oscillation. */
   adaptQuality(fps: number, playing: boolean): boolean {
     const now = performance.now();
-    if (playing && fps < 50) {
+    if (playing && fps < 42) {
       this.qUpStreak = 0;
-      if (this.qualityTier < 3 && now - this.qChangedAt > 1200) {
-        this.applyQuality(this.qualityTier + (fps < 35 ? 2 : 1));
+      if (this.qualityTier < 3 && now - this.qChangedAt > 2500) {
+        this.applyQuality(this.qualityTier + (fps < 28 ? 2 : 1));
         this.qChangedAt = now; return true;
       }
     } else if (playing && fps >= 57) {
-      if (this.qualityTier > 0 && ++this.qUpStreak >= 4 && now - this.qChangedAt > 12000) {
+      if (this.qualityTier > 0 && ++this.qUpStreak >= 3 && now - this.qChangedAt > 8000) {
         this.qUpStreak = 0;
         this.applyQuality(this.qualityTier - 1);
         this.qChangedAt = now; return true;
@@ -2365,16 +2444,17 @@ class Scene3D {
         km.glowMat.color.set(v.color);
       }
       if (opts.wheel && i === opts.myIdx && (opts.wheel !== this.wheelKey || i !== this.wheelIdx)) { this.wheelKey = opts.wheel; this.wheelIdx = i; km.paint[2].color.set(opts.wheel); }
-      if (!!v.octo !== km.octoOn) {
-        km.octoOn = !!v.octo; km.pop = 1;
-        km.octo.visible = km.octoOn;
+      if (!!v.octo !== km.octoOn || !!v.beast !== km.beastOn) {
+        km.octoOn = !!v.octo; km.beastOn = !!v.beast; km.pop = 1;
+        km.octo.visible = km.octoOn && !km.beastOn;
+        km.beast.visible = km.beastOn;
         for (const part of km.normalParts) {
-          part.visible = !km.octoOn || part.name === "driver"; /* sirf bandar driver octo par dikhe, purani gaadi gayab */
+          part.visible = (!km.octoOn && !km.beastOn) || part.name === "driver"; /* driver transform vehicle par, purani gaadi gayab */
         }
       }
       km.pop = Math.max(0, km.pop - dt * 3.2);
-      if (opts.menu && i === opts.myIdx) km.group.scale.set(1.22, 1.14, 1.18); else km.group.scale.setScalar(0.97 * (1 + km.pop * 0.16)); /* demo2 kart/driver bada readable har context mein */
-      km.group.position.set(v.x, v.y + (opts.menu && i === opts.myIdx ? 10 + Math.sin(this.time * 2.1) * 3.5 : 0), v.z);
+      if (opts.menu && i === opts.myIdx) km.group.scale.set(1.22, 1.14, 1.18); else km.group.scale.setScalar(0.82 * (1 + km.pop * 0.16)); /* demo2 kart/driver bada readable har context mein */
+      km.group.position.set(v.x, v.y + (opts.menu && i === opts.myIdx ? 10 + Math.sin(this.time * 2.1) * 3.5 : 2), v.z); /* +2: wheel bottom road surface par, andar nahi */
       km.group.rotation.y = opts.menu && i === opts.myIdx ? -0.44 + Math.sin(this.time * 0.5) * 0.36 : Math.atan2(Math.cos(v.angle), Math.sin(v.angle)); /* demo2 jaisa 3/4 front pose, dheere oscillate — face+emblem+side sab dikhe */
       const sq = 1 - km.squash * 0.22;
       km.body.scale.set(1 + km.squash * 0.14, sq, 1 + km.squash * 0.14);
@@ -2384,7 +2464,7 @@ class Scene3D {
           frontH: fh, backH: bh, vy: v.vy, grounded: v.grounded, prevRoll: km.roll, prevPitch: km.pitch, dt });
         km.roll = tilt.roll; km.pitch = tilt.pitch;
         km.body.rotation.z = tilt.roll; km.body.rotation.x = tilt.pitch; }
-      km.body.position.y = Math.sin(this.time * 22 + i * 2) * (v.speed > 30 ? 0.9 : 0.3);
+      km.body.position.y = Math.sin(this.time * 22 + i * 2) * (v.speed > 30 ? 0.35 : 0.15) + 42 * Math.abs(Math.sin(km.roll)); /* roll lift: jhukne par neeche wala tyre road me nahi */
       for (const w of km.wheels) w.rotation.x += (v.speed * dt) / 20;
       for (const p of km.frontPivots) p.rotation.y = v.steer * 0.42;
       km.shield.visible = v.shield;
@@ -2415,12 +2495,12 @@ class Scene3D {
       if (v.drift && v.speed > 120 && Math.random() < 0.75) {
         this.burst(v.x - Math.cos(v.angle) * 26, v.y + 5, v.z - Math.sin(v.angle) * 26, "#475569", 2, 26, 26, 8, 0.9, -30);
       }
-      if (!opts.menu && this.qualityTier < 3 && v.speed > 90 && this.time - this.trailT > 0.026) { this.trailT = this.time;
+      if (!opts.menu && this.qualityTier < 3 && v.speed > 40 && this.time - this.trailT > 0.02) { this.trailT = this.time;
         for (let sdi = 0; sdi < 2; sdi++) { const sd = sdi ? 1 : -1; const ti=this.trailHead; this.trailHead=(this.trailHead+1)%180; this.trailTArr[ti]=0;
           const px=-Math.sin(v.angle)*sd*30, pz=Math.cos(v.angle)*sd*30;
           this.trailE.set(-Math.PI/2,0,-v.angle+Math.PI/2); this.trailQ.setFromEuler(this.trailE);
           this.trailM.compose(this.tmpA.set(v.x-Math.cos(v.angle)*28+px,v.y+2.6,v.z-Math.sin(v.angle)*28+pz),this.trailQ,this.tmpB.set(1,1,1));
-          this.trailMesh.setMatrixAt(ti,this.trailM); this.trailMesh.setColorAt(ti,this.trailC.set(0xc9cfe4)); }
+          this.trailMesh.setMatrixAt(ti,this.trailM); this.trailMesh.setColorAt(ti,this.trailC.set(0x334155)); }
         this.trailMesh.instanceMatrix.needsUpdate=true; if(this.trailMesh.instanceColor) this.trailMesh.instanceColor.needsUpdate=true;
       }
       if (v.boost && Math.random() < 0.12) {
@@ -2462,7 +2542,7 @@ class Scene3D {
       if (!part) { part = buildProjectile(p.kind); slot.parts[p.kind] = part; slot.group.add(part.group); }
       for (const [kind, q] of Object.entries(slot.parts)) if (q) q.group.visible = kind === p.kind;
       part.update(this.time, 1);
-      slot.group.scale.setScalar(p.kind === "mine" ? 1.25 : p.kind === "bullet" ? 1 : 0.95);
+      slot.group.scale.setScalar(p.kind === "mine" ? 0.8 : p.kind === "bullet" ? 1 : 0.95);
       slot.group.position.set(p.x, p.kind === "mine" ? Math.max(15, p.y) : p.y, p.z);
       slot.group.rotation.y = Math.atan2(Math.cos(p.angle), Math.sin(p.angle));
       if (p.kind === "mine" && p.y > 16 && Math.random() < 0.85) this.burst(p.x, p.y, p.z, "#FF7A1A", 2, 18, 10, 11, 0.42, 0);
@@ -2502,7 +2582,7 @@ class Scene3D {
     }
     this.trailTick = !this.trailTick;
     if (this.trailTick && this.qualityTier < 3) { let dirty=false; for(let i=0;i<180;i++){ if(this.trailTArr[i]<1){ this.trailTArr[i]=Math.min(1,this.trailTArr[i]+dt*2/7);
-        this.trailMesh.setColorAt(i,this.trailC.set(0xc9cfe4).lerp(this.trailEndC,this.trailTArr[i])); dirty=true; } }
+        this.trailMesh.setColorAt(i,this.trailC.set(0x334155).lerp(this.trailEndC,this.trailTArr[i])); dirty=true; } }
       if(dirty && this.trailMesh.instanceColor) this.trailMesh.instanceColor.needsUpdate=true; }
     /* camera */
     const me = view[opts.myIdx];
@@ -2528,22 +2608,22 @@ class Scene3D {
       if (Math.abs(this.fov - 54) > 0.1) { this.fov += (54 - this.fov) * dt * 3; this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
     } else {
       this.camera.clearViewOffset();
-      const turnRate = opts.countT > 0 ? 0.7 : 2.15;
-      this.camHeading += clamp(angDiff(me.angle, this.camHeading), -turnRate * dt, turnRate * dt);
+      const camTau = opts.countT > 0 ? 0.45 : 0.14;
+      this.camHeading += angDiff(me.angle, this.camHeading) * (1 - Math.exp(-dt / camTau)); /* camera jerk nahi, naram follow */
       const speed01 = clamp(me.speed / 380, 0, 1.4);
       const aspect = this.viewW / Math.max(1, this.viewH);
       const camScale = aspect < 1.55 ? CAMERA_CLOSE.narrowScale : aspect < 1.9 ? CAMERA_CLOSE.midScale : 1;
       /* camera height kart ke level ke saath: flyover par upar, tunnel mein
          neeche+paas (roof fade hai, deewar ke peeche se bhi kart dikhega) */
       const inTunnel = me.y < -60;
-      const dist = (inTunnel ? CAMERA_CLOSE.tunnelDist : opts.countT > 0 ? CAMERA_CLOSE.countDist : CAMERA_CLOSE.dist + 42 + speed01 * 26) * camScale;
-      const height = (inTunnel ? CAMERA_CLOSE.tunnelHeight : opts.countT > 0 ? CAMERA_CLOSE.countHeight : CAMERA_CLOSE.height + 20 + speed01 * 14) * (aspect < 1.55 ? 1.08 : 1);
+      const dist = (inTunnel ? CAMERA_CLOSE.tunnelDist : opts.countT > 0 ? CAMERA_CLOSE.countDist : CAMERA_CLOSE.dist + 95 + speed01 * 30) * camScale;
+      const height = (inTunnel ? CAMERA_CLOSE.tunnelHeight : opts.countT > 0 ? CAMERA_CLOSE.countHeight : CAMERA_CLOSE.height + 48 + speed01 * 16) * (aspect < 1.55 ? 1.08 : 1);
       const desired = this.tmpB.set(
         me.x - Math.cos(this.camHeading) * dist,
         height + me.y * 0.88,
         me.z - Math.sin(this.camHeading) * dist,
       );
-      this.camPos.lerp(desired, 1 - Math.exp(-7 * dt));
+      this.camPos.lerp(desired, 1 - Math.exp(-9 * dt));
       this.camPos.x = clamp(this.camPos.x, -HALF + 90, HALF - 90); /* v34 camera arena ke andar, purple wall bottom void khatam */
       this.camPos.z = clamp(this.camPos.z, -HALF + 90, HALF - 90);
       /* occlusion pull-in: flyover deck / tunnel roof / ramp / block camera
@@ -2560,9 +2640,9 @@ class Scene3D {
           const pz = this.camPos.z + (tz - this.camPos.z) * t;
           let hit = false;
           for (const sg of mdef.segs) {
-            if (sg.k === "deck" && py > DECK_Y - 24 && py < DECK_Y + 10 && inSeg(sg, px, pz)) { hit = true; break; }
+            if (sg.k === "deck" && py > DECK_Y - 46 && py < DECK_Y + 18 && inSeg(sg, px, pz, 20)) { hit = true; break; }
             if (sg.k === "tunnel" && py > -18 && py < 10 && inSeg(sg, px, pz, 38)) { hit = true; break; }
-            if ((sg.k === "framp" || sg.k === "tramp") && inSeg(sg, px, pz) && Math.abs(py - segY(sg, px, pz)) < 30) { hit = true; break; }
+            if ((sg.k === "framp" || sg.k === "tramp") && inSeg(sg, px, pz, 24) && Math.abs(py - segY(sg, px, pz)) < 58) { hit = true; break; }
           }
           if (!hit) for (const b of mdef.blocks) {
             const base = lvlY(b.l);
@@ -2739,11 +2819,13 @@ export default function KartSmashRidge() {
   const [name, setName] = useState("Player");
   const [diff, setDiff] = useState<Difficulty>("Medium");
   const [joinCode, setJoinCode] = useState("");
+  const [showJoin, setShowJoin] = useState(false);
+  const [joinError, setJoinError] = useState("");
   const [roomCode, setRoomCode] = useState("");
   const [members, setMembers] = useState<Member[]>([]);
   const [status, setStatus] = useState("");
   const [copied, setCopied] = useState(false);
-  const [hud, setHud] = useState({ time: RACE_TIME, count: 0, hp: 100, weapon: "none" as Weapon, ammo: 0, reserve: "none" as Weapon, reserveAmmo: 0, shield: false, boost: false, magnet: false, tadga: false, alive: true, respawn: 0, cd: 0, octo: 0 });
+  const [hud, setHud] = useState({ time: RACE_TIME, count: 0, hp: 100, weapon: "none" as Weapon, ammo: 0, reserve: "none" as Weapon, reserveAmmo: 0, shield: false, boost: false, magnet: false, tadga: false, alive: true, respawn: 0, cd: 0, octo: 0, beast: 0 });
   const [board, setBoard] = useState<BoardRow[]>([]);
   /* onboarding: coach -1 off, 0 steer, 1 gift, 2 fire (first match only) */
   const [coach, setCoach] = useState(-1);
@@ -2895,7 +2977,7 @@ export default function KartSmashRidge() {
     afkRef.current[idx] = on;
     const kart = sim.karts[idx];
     kart.bot = on; kart.personality = on ? "aggressive" : "human"; kart.input = blankInput(); kart.aiT = 0;
-    const nm = rosterRef.current[idx]?.name || `Kart ${idx + 1}`;
+    const nm = rosterRef.current[idx]?.name || BOT_NAMES[idx % TOTAL];
     pushFeed(on ? `${nm} is AFK — bot took over` : `${nm} is back in control`, on ? "#F59E0B" : LIME);
     if (on && idx === myIdxRef.current) setToast({ text: "You were AFK — bot is driving. Move to take back!", color: "#F59E0B", key: Date.now() });
     if (roleRef.current === "host") publish({ type: "afk", from: myIdRef.current, epoch: raceEpochRef.current, idx, on, name: nm });
@@ -2977,6 +3059,7 @@ export default function KartSmashRidge() {
           }
           break;
         }
+        case "beast": sc?.burst(e.x!, 56, e.z!, "#FF3355", 36, 280, 400, 18, 0.9); sc?.ring(e.x!, e.z!, 150, "#DC2626"); if (e.a === my) { au?.streak(); vibrate([60, 40, 60]); if (sc) sc.shake = Math.max(sc.shake, 7); } break;
         case "octo": sc?.burst(e.x!, 52, e.z!, "#C084FC", 30, 240, 360, 16, 0.85); sc?.ring(e.x!, e.z!, 130, "#A855F7"); if (e.a === my) { au?.streak(); vibrate([40, 40, 40]); } break;
         case "jump": if (e.a === my) au?.jump(); sc?.burst(e.x!, 8, e.z!, "#94a3b8", 6, 90, 70, 13, 0.45, -30); break;
         case "land": if (e.a === my) au?.land(); sc?.burst(e.x!, 8, e.z!, "#94a3b8", 8, 120, 80, 14, 0.45, -30); break;
@@ -3009,7 +3092,7 @@ export default function KartSmashRidge() {
           break;
         }
         case "surge":
-          showBanner("POWER SURGE — DOUBLE DAMAGE!", GOLD);
+          showBanner(`DOUBLE DAMAGE — EVERYONE ${e.r ? Math.round(e.r) + "s" : ""}!`, GOLD);
           au?.tadga(); vibrate([60, 50, 60]);
           break;
         case "go": showBanner("GO!", LIME); au?.beep(true); break;
@@ -3039,7 +3122,7 @@ export default function KartSmashRidge() {
   function colorFor(idx: number): string {
     return CHARACTERS[(charOfRef.current[idx] ?? idx) % TOTAL].paint;
   }
-  const blankView = (): ViewKart => ({ idx: 0, name: "", color: "#fff", x: 0, z: 0, y: 0, angle: 0, hp: 100, alive: true, kills: 0, deaths: 0, dmg: 0, weapon: "none", ammo: 0, reserve: "none", reserveAmmo: 0, lvl: 0, shield: false, boost: false, magnet: false, drift: false, emote: -1, speed: 0, steer: 0, octo: false, vy: 0, lateral: 0, grounded: true });
+  const blankView = (): ViewKart => ({ idx: 0, name: "", color: "#fff", x: 0, z: 0, y: 0, angle: 0, hp: 100, alive: true, kills: 0, deaths: 0, dmg: 0, weapon: "none", ammo: 0, reserve: "none", reserveAmmo: 0, lvl: 0, shield: false, boost: false, magnet: false, drift: false, emote: -1, speed: 0, steer: 0, octo: false, beast: false, vy: 0, lateral: 0, grounded: true });
   function simView(sim: Sim, out?: ViewKart[]): ViewKart[] {
     const res = out ?? [];
     for (let i = 0; i < sim.karts.length; i++) {
@@ -3048,7 +3131,7 @@ export default function KartSmashRidge() {
       o.hp = Math.max(0, k.hp); o.alive = k.alive; o.kills = k.kills; o.deaths = k.deaths; o.dmg = Math.round(k.dmgDealt);
       o.weapon = k.weapon; o.ammo = k.ammo; o.reserve = k.reserve; o.reserveAmmo = k.reserveAmmo; o.shield = k.shieldT > 0; o.boost = k.boostT > 0;
       o.magnet = k.magnetT > 0; o.drift = k.driftT > 0; o.emote = k.emote;
-      o.speed = Math.hypot(k.vx, k.vz); o.steer = k.steer; o.octo = k.octoT > 0; o.lvl = k.lvl;
+      o.speed = Math.hypot(k.vx, k.vz); o.steer = k.steer; o.octo = k.octoT > 0; o.beast = k.beastT > 0; o.lvl = k.lvl;
       o.vy = k.vy; o.lateral = -k.vx * Math.sin(k.angle) + k.vz * Math.cos(k.angle); o.grounded = k.grounded;
     }
     res.length = sim.karts.length;
@@ -3064,7 +3147,7 @@ export default function KartSmashRidge() {
         o.idx = i; o.name = roster[i].name; o.color = colorFor(i); o.x = Math.cos(i) * 640; o.z = Math.sin(i) * 640; o.y = 0;
         o.angle = 0; o.hp = 100; o.alive = true; o.kills = 0; o.deaths = 0; o.dmg = 0;
         o.weapon = "none"; o.ammo = 0; o.reserve = "none"; o.reserveAmmo = 0; o.shield = false; o.boost = false; o.magnet = false; o.lvl = 0;
-        o.drift = false; o.emote = -1; o.speed = 0; o.steer = 0; o.octo = false; o.vy = 0; o.lateral = 0; o.grounded = true;
+        o.drift = false; o.emote = -1; o.speed = 0; o.steer = 0; o.octo = false; o.beast = false; o.vy = 0; o.lateral = 0; o.grounded = true;
       }
       res.length = roster.length;
       return res;
@@ -3077,14 +3160,14 @@ export default function KartSmashRidge() {
       const c = curr.k[i], p = prev?.k[i] || c, o = res[i] ?? (res[i] = blankView());
       const a = i === myIdxRef.current ? Math.min(alpha + 0.45, 1.6) : alpha;
       const angP = p[3] / 1000, angC = c[3] / 1000;
-      o.idx = i; o.name = roster[i]?.name || `Kart ${i + 1}`; o.color = colorFor(i);
+      o.idx = i; o.name = roster[i]?.name || BOT_NAMES[i % TOTAL]; /* generic Kart/Player number kabhi nahi */ o.color = colorFor(i);
       o.x = interpPos(p[0], c[0], a); o.z = interpPos(p[1], c[1], a); o.y = interpPos(p[2], c[2], a, 260);
       o.angle = angP + angDiff(angC, angP) * Math.min(a, 1.25);
       o.hp = c[4]; o.alive = c[5] === 1; o.kills = c[6]; o.deaths = c[7]; o.dmg = Math.round(Number(c[13]) || 0);
       o.weapon = CODE_WEAPON[c[8]] || "none"; o.ammo = c[9]; o.reserve = CODE_WEAPON[c[14]] || "none"; o.reserveAmmo = Number(c[15]) || 0;
       o.lvl = o.y > 80 ? 1 : o.y < -60 ? 2 : 0;
       o.shield = (c[10] & 1) !== 0; o.boost = (c[10] & 2) !== 0; o.magnet = (c[10] & 4) !== 0;
-      o.drift = (c[10] & 8) !== 0; o.emote = c[11]; o.speed = c[12]; o.steer = 0; o.octo = (c[10] & 16) !== 0;
+      o.drift = (c[10] & 8) !== 0; o.emote = c[11]; o.speed = c[12]; o.steer = 0; o.octo = (c[10] & 16) !== 0; o.beast = (c[10] & 32) !== 0;
       o.vy = 0; o.lateral = 0; o.grounded = Math.abs(o.y - lvlY(o.lvl)) < 26;
     }
     res.length = curr.k.length;
@@ -3096,7 +3179,7 @@ export default function KartSmashRidge() {
       const o = res[i] ?? (res[i] = blankView());
       o.idx = i; o.hp = 100; o.alive = true; o.kills = 0; o.deaths = 0; o.dmg = 0;
       o.weapon = "none"; o.ammo = 0; o.reserve = "none"; o.reserveAmmo = 0; o.shield = false; o.boost = false; o.magnet = false; o.lvl = 0;
-      o.drift = false; o.emote = -1; o.octo = false; o.y = 0; o.vy = 0; o.lateral = 0; o.grounded = true;
+      o.drift = false; o.emote = -1; o.octo = false; o.beast = false; o.y = 0; o.vy = 0; o.lateral = 0; o.grounded = true;
       if (i === 0) {
         o.name = nameRef.current || "Player";
         o.color = SKINS[skinRef.current]?.color || KART_COLORS[0];
@@ -3336,7 +3419,7 @@ export default function KartSmashRidge() {
           k.weapon = CODE_WEAPON[row[8]] || "none"; k.ammo = row[9];
           k.reserve = CODE_WEAPON[row[14]] || "none"; k.reserveAmmo = Number(row[15]) || 0;
           k.shieldT = (row[10] & 1) ? 2 : 0; k.boostT = (row[10] & 2) ? 2 : 0;
-          k.magnetT = (row[10] & 4) ? 3 : 0; k.octoT = (row[10] & 16) ? 4 : 0;
+          k.magnetT = (row[10] & 4) ? 3 : 0; k.octoT = (row[10] & 16) ? 4 : 0; k.beastT = (row[10] & 32) ? 5 : 0;
           k.emote = row[11]; k.dmgDealt = Number(row[13]) || 0;
           k.vx = Math.cos(k.angle) * (Number(row[12]) || 0); k.vz = Math.sin(k.angle) * (Number(row[12]) || 0);
           k.lvl = k.y > 80 ? 1 : k.y < -60 ? 2 : 0;
@@ -3436,12 +3519,9 @@ export default function KartSmashRidge() {
   }
   function joinRoom(codeOverride?: string) {
     dailyRunRef.current = null;
-    let norm = normalizeRoomCode(codeOverride ?? joinCode);
-    if (norm.error && !codeOverride) {
-      const entered = window.prompt("Enter the 6-character room code") || "";
-      norm = normalizeRoomCode(entered); setJoinCode(norm.code);
-    }
-    if (norm.error) { setStatus(norm.error); return; }
+    const norm = normalizeRoomCode(codeOverride ?? joinCode);
+    if (norm.error) { setJoinError(norm.error); setShowJoin(true); setStatus(norm.error); return; }
+    setJoinError(""); setShowJoin(false);
     const code = norm.code; setJoinCode(code);
     hostIdRef.current = ""; hostLeftAtRef.current = 0; lastHostAtRef.current = performance.now();
     goLandscape();
@@ -3531,7 +3611,7 @@ export default function KartSmashRidge() {
   }
   function sanitizeBoard(raw: unknown): BoardRow[] {
     return sanitizeBoardRows(raw, TOTAL,
-      (idx) => rosterRef.current[idx]?.name || `Kart ${idx + 1}`,
+      (idx) => rosterRef.current[idx]?.name || BOT_NAMES[idx % TOTAL],
       (idx) => colorFor(idx));
   }
   function handleMsg(m: Record<string, unknown>) {
@@ -3789,7 +3869,7 @@ export default function KartSmashRidge() {
         Math.round(k.x), Math.round(k.z), Math.round(k.y), Math.round(k.angle * 1000),
         Math.round(Math.max(0, k.hp)), k.alive ? 1 : 0, k.kills, k.deaths,
         WEAPON_CODE[k.weapon], k.ammo,
-        (k.shieldT > 0 ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (k.magnetT > 0 ? 4 : 0) | (k.driftT > 0 ? 8 : 0) | (k.octoT > 0 ? 16 : 0),
+        (k.shieldT > 0 ? 1 : 0) | (k.boostT > 0 ? 2 : 0) | (k.magnetT > 0 ? 4 : 0) | (k.driftT > 0 ? 8 : 0) | (k.octoT > 0 ? 16 : 0) | (k.beastT > 0 ? 32 : 0),
         k.emote, Math.round(Math.hypot(k.vx, k.vz)), Math.round(k.dmgDealt), WEAPON_CODE[k.reserve], k.reserveAmmo,
       ]),
       p: sim.projs.slice(0, 44).map((p) => [
@@ -3808,10 +3888,9 @@ export default function KartSmashRidge() {
     checkPortrait();
     window.addEventListener("resize", checkPortrait);
     window.addEventListener("orientationchange", checkPortrait);
-    const firstTap = (e: PointerEvent) => { if ((e.target as HTMLElement | null)?.closest?.("input,textarea,select")) return; if (Math.min(window.innerWidth, window.innerHeight) <= 920 && !(document.fullscreenElement && window.innerWidth > window.innerHeight)) goLandscape(); };
+    const firstTap = (e: PointerEvent) => { audio().ensure(); if ((e.target as HTMLElement | null)?.closest?.("input,textarea,select")) return; if (Math.min(window.innerWidth, window.innerHeight) <= 1200 && !(document.fullscreenElement && window.innerWidth > window.innerHeight)) goLandscape(); };
     window.addEventListener("pointerdown", firstTap);
-    requestAnimationFrame(() => requestAnimationFrame(() => setBooting(false))); /* first frame = home */
-    bootTimerRef.current = setTimeout(() => setBooting(false), 650);
+    bootTimerRef.current = setTimeout(() => setBooting(false), 1400);
     const hardBoot = setTimeout(() => setBooting(false), 3500); /* scene slow/fail ho to bhi home reachable */
     try {
       const savedName = localStorage.getItem("playridge:kart-name");
@@ -3974,7 +4053,7 @@ export default function KartSmashRidge() {
           tadga, alive: me?.alive ?? true,
           cd: clamp((simKart?.fireCd ?? 0) / (me?.weapon === "dhol" ? 0.9 : me?.weapon === "mine" ? 0.65 : me?.weapon === "rocket" ? 0.5 : 0.13), 0, 1),
           respawn: simKart && !simKart.alive ? Math.ceil(simKart.respawnT) : 0,
-          octo: simKart ? Math.max(0, simKart.octoT) : (me?.octo ? 8 : 0),
+          octo: simKart ? Math.max(0, simKart.octoT) : (me?.octo ? 8 : 0), beast: simKart ? Math.max(0, simKart.beastT) : (me?.beast ? 10 : 0),
         });
         /* onboarding coach marks + nearest-gift edge arrow */
         if (scr === "play" && me) {
@@ -4059,7 +4138,7 @@ export default function KartSmashRidge() {
           myWeapon: sim ? sim.karts[myIdxRef.current].weapon : "none",
           myAmmo: sim ? sim.karts[myIdxRef.current].ammo : 0, myReserve: sim ? sim.karts[myIdxRef.current].reserve : "none", myReserveAmmo: sim ? sim.karts[myIdxRef.current].reserveAmmo : 0,
           pickups: sim ? sim.pickups.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z), y: Math.round(p.y), lvl: p.lvl, kind: p.kind, active: p.active })) : [],
-          octo: sim ? Math.round(Math.max(0, sim.karts[myIdxRef.current]?.octoT ?? 0) * 10) / 10 : 0,
+          octo: sim ? Math.round(Math.max(0, sim.karts[myIdxRef.current]?.octoT ?? 0) * 10) / 10 : 0, beast: sim ? Math.round(Math.max(0, sim.karts[myIdxRef.current]?.beastT ?? 0) * 10) / 10 : 0,
           fps: Math.round(fpsRef.current), ping: pingRef.current,
           drawCalls: sceneRef.current?.renderer.info.render.calls ?? 0,
           meshCount: (() => { let n = 0, tri = 0; sceneRef.current?.scene.traverse((o) => { let v = true, q: typeof o | null = o; while (q) { if (!q.visible) { v = false; break; } q = q.parent; } if (v && (o as { isMesh?: boolean }).isMesh) { n++; const g = (o as unknown as { geometry: { index: { count: number } | null; attributes: { position: { count: number } } } }).geometry; tri += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3); } }); return { n, tri }; })(),
@@ -4071,7 +4150,8 @@ export default function KartSmashRidge() {
         const p = sim.pickups.find((q) => q.active && q.kind !== "surprise") || sim.pickups.find((q) => q.active);
         if (!p) return null; k.x = p.x; k.z = p.z; k.y = p.y; k.lvl = p.lvl; k.vx = 0; k.vz = 0; k.vy = 0; return { x: p.x, z: p.z, y: p.y, lvl: p.lvl, kind: p.kind }; },
       give: (kind: PickupKind) => { const sim = simRef.current; if (!sim) return null; const k = sim.karts[myIdxRef.current]; const txt = giveLoot(sim, k, kind); return { text: `${PICK_LABEL[kind]}${txt}`, weapon: k.weapon, ammo: k.ammo, reserve: k.reserve, reserveAmmo: k.reserveAmmo, hp: k.hp }; },
-      octopus: () => { const sim = simRef.current; if (sim) { const k = sim.karts[myIdxRef.current]; k.octoT = 8; processEvents([{ k: "octo", x: k.x, z: k.z, a: k.idx }, { k: "banner", text: "OCTO RIDER! 8s", color: "#C084FC", a: k.idx }]); } },
+      octopus: () => { const sim = simRef.current; if (sim) { const k = sim.karts[myIdxRef.current]; k.octoT = 8; k.beastT = 0; processEvents([{ k: "octo", x: k.x, z: k.z, a: k.idx }, { k: "banner", text: "OCTO RIDER! 8s", color: "#C084FC", a: k.idx }]); } },
+      beast: () => { const sim = simRef.current; if (sim) { const k = sim.karts[myIdxRef.current]; k.beastT = 10; k.octoT = 0; processEvents([{ k: "beast", x: k.x, z: k.z, a: k.idx }, { k: "banner", text: "BEAST RIDER! 10s", color: "#FF3355", a: k.idx }]); } },
       createRoom: () => createRoom(),
       joinRoom: (code: string) => joinRoom(code),
       leaveRoom: () => leaveToMenu(),
@@ -4411,7 +4491,7 @@ export default function KartSmashRidge() {
             </div>
             <div className={`ks-timer ${hud.time <= 30 ? "ks-timer-low" : ""}`}>
               <span className="ks-clock"><Timer size={22} /></span><b>{Math.ceil(hud.time)}</b><small>SEC</small>
-              {hud.tadga && <span className="ks-tadga-tag">SURGE x2</span>}
+              {hud.tadga && <span className="ks-tadga-tag">2x DAMAGE</span>}
             </div>
             {crownRow && (
               <div style={{ display: "flex", alignItems: "center", gap: 5, background: "rgba(255,243,196,.96)", border: "2.5px solid #17365D", color: "#ffffff", borderRadius: 999, padding: "2px 11px", fontSize: 11.5, fontWeight: 900, boxShadow: "0 3px 0 rgba(23,54,93,.8)", whiteSpace: "nowrap" }}>
@@ -4421,7 +4501,7 @@ export default function KartSmashRidge() {
             )}
           </div>
           <div className="ks-hud-right"><div className="ks-hud-icons">
-            <button className="ks-sqbtn" aria-label="Pause" onClick={() => { audio().click(); if (role === "offline") setPaused(true); else setToast({ text: "Online match can't be paused", color: "#FDE047", key: Date.now() }); }}><Settings size={18} /></button>
+            <button className="ks-sqbtn" aria-label={muted ? "Music on" : "Music off"} onClick={toggleMute}>{muted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button><button className="ks-sqbtn" aria-label="Pause" onClick={() => { audio().click(); if (role === "offline") setPaused(true); else setToast({ text: "Online match can't be paused", color: "#FDE047", key: Date.now() }); }}><Settings size={18} /></button>
           </div>{role !== "offline" && <div className="ks-fps"><span style={{color: pingQuality(ping).color}}>PING: {ping ? `${ping}ms ${pingQuality(ping).label}` : "…"}{ping>180?" LAG":""}</span></div>}</div>
         </div>
       ) : screen === "menu" ? null : (
@@ -4443,7 +4523,9 @@ export default function KartSmashRidge() {
           {feed.map((f) => <div key={f.id} className="ks-feed-row" style={{ borderColor: f.color }}>{f.text}</div>)}
         </div>
       )}
-      {screen === "play" && hud.octo > 0 && (
+      {screen === "play" && hud.beast > 0 ? (
+        <div className="ks-octo-chip" style={{ background: "linear-gradient(180deg,rgba(127,29,29,.94),rgba(69,10,10,.94))", borderColor: "#FF3355" }}><b>BEAST RIDER</b><span>{Math.ceil(hud.beast)}s</span></div>
+      ) : screen === "play" && hud.octo > 0 && (
         <div className="ks-octo-chip"><img src="/kart/octopus-kart.png" alt="" draggable={false} /><b>OCTO RIDER</b><span>{Math.ceil(hud.octo)}s</span></div>
       )}
       {banner && screen === "play" && (
@@ -4484,8 +4566,8 @@ export default function KartSmashRidge() {
         <>
           <button className={`ks-steer-btn ks-steer-l ${coach === 0 ? "ks-coach-pulse" : ""}`} aria-label="Steer left" {...steerBtn(-1)}><ChevronLeft strokeWidth={4.5} /></button>
           <button className={`ks-steer-btn ks-steer-r ${coach === 0 ? "ks-coach-pulse" : ""}`} aria-label="Steer right" {...steerBtn(1)}><ChevronRight strokeWidth={4.5} /></button>
-          <button className="ks-pedal ks-pedal-l" aria-label="Brake reverse" {...brakeBtn}><span>{Array.from({length:7}).map((_,i)=><i key={i}/>)}</span></button>
-          <button className="ks-pedal ks-pedal-r" aria-label="Gas accelerate" {...gasBtn}><span>{Array.from({length:7}).map((_,i)=><i key={i}/>)}</span></button>
+          <button className="ks-pedal ks-pedal-l" aria-label="Brake reverse" {...brakeBtn}></button>
+          <button className="ks-pedal ks-pedal-r" aria-label="Gas accelerate" {...gasBtn}></button>
           <button type="button" className="ks-drift-btn" aria-label="Drift" {...holdBtn("drift")}><Wind size={22} strokeWidth={2.6} /><small>DRIFT</small></button>
           <button type="button" className="ks-jump-btn" aria-label="Jump" {...holdBtn("jump")}><ArrowBigUp size={24} strokeWidth={2.6} /><small>JUMP</small></button>
           <div className="ks-weapon-wrap">
@@ -4517,16 +4599,16 @@ export default function KartSmashRidge() {
       {/* menu — v10 user screenshot layout, own name/artwork */}
       {screen === "menu" && !showGarage && (
         <KartHome name={name} setName={setName} coins={profile.coins} gems={profile.gems}
-          mapTheme={mapTheme === "snow" ? "Snow Map" : mapTheme === "desert" ? "Desert Map" : "Candy Map"}
+          mapTheme={mapTheme}
           matchLength={matchLength} dailyLabel={daily ? `Daily Challenge · +${daily.mission.xp} XP${dailyDone ? " (done)" : ""}` : "Daily Challenge"}
           onPlay={() => { dailyRunRef.current = null; startOffline(); }}
           onToggleMatchLength={() => { audio().click(); const next: MatchLength = matchLength === 180 ? 90 : 180; matchLengthRef.current = next; setMatchLength(next); }}
           onDaily={startDaily}
           onGarage={() => { setPreviewSkin(skin); setPreviewWheel(wheel); setShowGarage(true); audio().ensure(); audio().click(); }}
-          onCreate={createRoom} onJoin={() => joinRoom()}
-          onMapChange={() => { const next = mapTheme === "snow" ? "desert" : mapTheme === "desert" ? "candy" : "snow"; setMapTheme(next); mapRef.current = next; sceneRef.current?.setMap(next); try { localStorage.setItem("playridge:kart-map", next); } catch {} audio().ensure(); audio().click(); }}
+          onCreate={createRoom} onJoin={() => { setJoinError(""); setShowJoin(true); audio().ensure(); audio().click(); }}
+          onSelectMap={(next) => { setMapTheme(next as MapId); mapRef.current = next as MapId; sceneRef.current?.setMap(next as MapId); try { localStorage.setItem("playridge:kart-map", next); } catch {} audio().ensure(); audio().click(); }} onMapChange={() => { const next = mapTheme === "snow" ? "desert" : mapTheme === "desert" ? "candy" : "snow"; setMapTheme(next); mapRef.current = next; sceneRef.current?.setMap(next); try { localStorage.setItem("playridge:kart-map", next); } catch {} audio().ensure(); audio().click(); }}
           onGoogleSignIn={() => { setShowAuth(true); audio().ensure(); audio().click(); }}
-          soundOn={!muted} onToggleSound={toggleMute} />
+          soundOn={!muted} onToggleSound={toggleMute} onFirstTap={() => audio().ensure()} />
       )}
 
       {/* sign in / sign up — local account, no OAuth credentials */}
@@ -4554,6 +4636,26 @@ export default function KartSmashRidge() {
             <button className="ks-auth-email-btn" onClick={() => setShowAuth(false)}>
               Play as Guest
             </button>
+          </div>
+        </div>
+      )}
+
+      {screen === "menu" && showJoin && (
+        <div className="ks-auth-backdrop" onClick={() => setShowJoin(false)}>
+          <div className="ks-auth-modal" role="dialog" aria-modal="true" aria-label="Join room" onClick={(e) => e.stopPropagation()}>
+            <button className="ks-auth-x" aria-label="Close join room" onClick={() => setShowJoin(false)}><X size={22} strokeWidth={3.2} /></button>
+            <div className="ks-auth-title">Join Room</div>
+            <p className="ks-auth-note">Enter the 6-character room code your friend shared.</p>
+            <label className="ks-auth-field"><span>Room code</span>
+              <input value={joinCode} maxLength={8} placeholder="ABC123" aria-label="Room code" autoCapitalize="characters" autoCorrect="off"
+                onChange={(e) => { setJoinCode(e.target.value.toUpperCase()); setJoinError(""); }}
+                onKeyDown={(e) => { if (e.key === "Enter") joinRoom(joinCode); }} />
+            </label>
+            {joinError && <div className="ks-auth-error">{joinError}</div>}
+            <button className="ks-auth-btn" onClick={() => joinRoom(joinCode)}>
+              <Users size={20} /> Join Room
+            </button>
+            <button className="ks-auth-email-btn" onClick={() => setShowJoin(false)}>Cancel</button>
           </div>
         </div>
       )}
@@ -4912,6 +5014,7 @@ export default function KartSmashRidge() {
       )}
 
       <style>{KS_CSS + PEDAL_CLEAN_CSS + WEAPON_HUD_CSS + `
+.ks-weapon-wrap{top:auto!important;bottom:calc(190px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important;z-index:31!important}
 .ks-weapon-svg{width:44%;height:44%;color:#fff;filter:drop-shadow(0 3px 4px rgba(4,32,96,.5))}
 .ks-shield-svg{position:absolute;top:6%;right:8%;width:22%;height:22%;color:#FDE047}
 /* ===== RESULT premium clean (final layer): no cut, no overlap, sab ek screen ===== */
@@ -7787,6 +7890,16 @@ html,body{height:100dvh;overflow:hidden}
   .ks-g27-select{width:112px!important;min-width:0!important;min-height:0!important;font-size:18px!important}
 }
 
+/* ===== GARAGE CARDS/WEAPONS CLICKABLE FINAL ===== */
+.ks-garage27{z-index:40!important;pointer-events:auto!important}
+.ks-garage27 button{pointer-events:auto!important;cursor:pointer!important;position:relative;z-index:41}
+.ks-g27-bottom{flex:none!important;min-height:74px}
+.ks-g27-cards{display:flex!important;visibility:visible!important;opacity:1!important}
+.ks-g27-card{display:flex!important;flex-direction:column;align-items:center;justify-content:center;background:rgba(8,32,84,.88)!important;border:2px solid rgba(255,255,255,.75)!important;min-height:68px!important}
+.ks-g27-card img{display:block!important;height:40px!important;width:auto!important;max-width:92%;object-fit:contain;opacity:1!important;visibility:visible!important}
+.ks-g27-card:active,.ks-g27-tabs button:active{transform:scale(.96)}
+@media (max-height:430px){.ks-g27-bottom{min-height:62px}.ks-g27-card{min-height:56px!important}.ks-g27-card img{height:30px!important}.ks-g27-stage-spacer{height:22vh!important}}
+
 /* ===== HUD FINAL clean mobile: no overlap (objective/missions clutter removed) ===== */
 .ks-objective,.ks-mission-chips{display:none!important}
 .ks-hud-top{padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));gap:10px}
@@ -7851,4 +7964,48 @@ html,body{height:100dvh;overflow:hidden}
   .ks-health-pill .ks-hpbar{width:70px}
   .ks-timer{min-width:96px;font-size:21px}
 }
+.ks-pedal{z-index:30!important;pointer-events:auto!important;flex-direction:column;gap:2px}
+.ks-pedal b{font-size:13px;font-weight:900;letter-spacing:.12em;color:#17365D;text-shadow:0 1px 0 #fff}
+.ks-steer-btn,.ks-drift-btn,.ks-jump-btn{z-index:30!important;pointer-events:auto!important}
+@media (min-width:700px) and (max-width:1200px){.ks-hud-centre{max-width:52vw}.ks-board{min-width:150px}.ks-weapon-wrap{width:100px}}
+@media (max-width:620px){.ks-hud-centre{max-width:56vw;gap:5px}.ks-health-pill{padding:5px 9px}.ks-health-pill .ks-hpbar{width:64px}.ks-timer{min-width:92px;font-size:20px;padding:5px 10px}.ks-board{min-width:118px}.ks-weapon-wrap{width:84px}.ks-weapon-wrap .ks-weapon-btn{width:68px;height:68px;min-width:68px;min-height:68px}}
+
+@media (max-width:900px){
+ .ks-steer-btn{width:clamp(84px,24vh,104px)!important;height:clamp(84px,24vh,104px)!important;bottom:calc(104px + env(safe-area-inset-bottom))}
+ .ks-pedal-l{width:clamp(138px,24vw,170px);height:clamp(72px,20vh,88px)}
+ .ks-pedal-r{width:clamp(156px,27vw,190px);height:clamp(80px,22vh,96px)}
+ .ks-pedal b{font-size:16px}
+ .ks-drift-btn,.ks-jump-btn{width:78px;height:78px;bottom:calc(96px + env(safe-area-inset-bottom))}
+ .ks-drift-btn{left:calc(34px + clamp(138px,24vw,170px))}
+ .ks-jump-btn{right:calc(34px + clamp(156px,27vw,190px))}
+}
+@media (max-width:620px){
+ .ks-steer-btn{width:84px!important;height:84px!important;bottom:calc(96px + env(safe-area-inset-bottom))}
+ .ks-pedal-l{width:132px;height:70px}.ks-pedal-r{width:148px;height:78px}
+ .ks-drift-btn,.ks-jump-btn{width:72px;height:72px;bottom:calc(88px + env(safe-area-inset-bottom))}
+ .ks-drift-btn{left:160px}.ks-jump-btn{right:176px}
+}
+
+@media (min-width:1200px){.ks-hud-centre{max-width:44vw}.ks-board{min-width:170px}.ks-steer-btn{width:88px!important;height:88px!important}.ks-pedal-l{width:150px;height:76px}.ks-pedal-r{width:170px;height:84px}.ks-weapon-wrap{width:112px}}
+
+.ks-pedal span{display:none!important}.ks-pedal b{font-size:20px!important}
+
+/* LEFT PLAYER BOARD OVERLAP FIX: board chhota, steer button se upar khatam */
+.ks-hud-left{gap:4px!important}
+.ks-pos-pill{min-height:36px!important;font-size:21px!important;padding:3px 13px 3px 5px!important}
+.ks-pos-icon{width:28px!important;height:28px!important}
+.ks-board{min-width:126px!important;padding:4px 6px!important}
+.ks-board-row{font-size:11.5px!important;line-height:1.2!important;padding:1px 5px!important}
+.ks-board-row b{font-size:12px!important}
+.ks-board-name{max-width:76px!important}
+@media (max-height:430px){.ks-board{min-width:118px!important}.ks-board-row{font-size:11px!important}}
+
+/* PEDAL VISIBLE + COACH OVERLAP FIX */
+.ks-pedal{display:flex!important;align-items:center;justify-content:center;border:3px solid rgba(255,255,255,.95)!important;box-shadow:0 6px 18px rgba(4,32,96,.4)!important;opacity:1!important}
+.ks-pedal-l{background:rgba(220,38,38,.78)!important}
+.ks-pedal-r{background:rgba(22,163,74,.82)!important}
+.ks-pedal b{color:#fff!important;text-shadow:0 2px 0 rgba(0,0,0,.35)!important;pointer-events:none}
+.ks-coach{bottom:calc(14px + env(safe-area-inset-bottom))!important;max-width:min(36vw,430px)!important;z-index:25}
+@media (max-width:620px){.ks-coach{display:none!important}}
+
 `

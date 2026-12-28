@@ -1,10 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import {
-  Play, Clock3, Gift, ChevronRight, Warehouse, Paintbrush, Users,
-  Snowflake, Pencil, UserRound, Volume2, VolumeX, Coins, Gem
-} from "lucide-react";
+import { Pencil, Volume2, VolumeX, Coins, Gem } from "lucide-react";
 import "./kart-home.css";
 
 export type KartHomeProps = {
@@ -22,164 +19,111 @@ export type KartHomeProps = {
   onCreate: () => void;
   onJoin: () => void;
   onMapChange: () => void;
+  onSelectMap?: (m: string) => void;
   onGoogleSignIn: () => void;
   soundOn: boolean;
   onToggleSound: () => void;
+  onFirstTap?: () => void;
 };
 
-const menuItems = [
-  { label: "Garage", Icon: Warehouse, action: "garage" },
-  { label: "Create", Icon: Paintbrush, action: "create" },
-  { label: "Join", Icon: Users, action: "join" },
-  { label: "Snow Map", Icon: Snowflake, action: "map" },
-] as const;
-
+/* Sunset Ridge home (Demo 3, Vikash confirmed 29 Dec 2026).
+   One embedded CSS scene — no photo over photo. Every control is a real
+   button: PLAY, length, daily, garage, create, join, snow/desert/candy,
+   player name, Google, coins, diamond, sound. */
 export default function KartHome(props: KartHomeProps) {
   const {
     name, setName, coins, gems, mapTheme, matchLength, dailyLabel,
     onPlay, onToggleMatchLength, onDaily, onGarage, onCreate, onJoin,
-    onMapChange, onGoogleSignIn, soundOn, onToggleSound,
+    onSelectMap, onGoogleSignIn, soundOn, onToggleSound, onFirstTap,
   } = props;
 
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const startedRef = useRef(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const [editingName, setEditingName] = useState(false);
-
-  const startMusic = () => {
-    const audio = audioRef.current;
-    if (!audio || startedRef.current || !soundOn) return;
-    startedRef.current = true;
-    audio.volume = 0.22;
-    void audio.play().catch(() => { startedRef.current = false; });
-  };
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (soundOn) {
-      startedRef.current = true;
-      audio.volume = 0.22;
-      void audio.play().catch(() => { startedRef.current = false; });
-    } else {
-      audio.pause();
-    }
-  }, [soundOn]);
-
-  useEffect(() => {
-    if (editingName) nameRef.current?.focus();
-  }, [editingName]);
-
-  const menuAction = (action: typeof menuItems[number]["action"]) => {
-    if (action === "garage") onGarage();
-    if (action === "create") onCreate();
-    if (action === "join") onJoin();
-    if (action === "map") onMapChange();
-  };
+  useEffect(() => { if (editingName) nameRef.current?.focus(); }, [editingName]);
 
   return (
-    <main className="kr-home" onPointerDown={startMusic}>
-      <audio ref={audioRef} src="/kart/home-music.ogg" loop preload="none" />
+    <main className="kr-home" onPointerDown={() => onFirstTap?.()}>
+      <div className="kr-scene" aria-hidden="true">
+        <div className="kr-sun" />
+        <svg className="kr-mountains kr-mountains-back" viewBox="0 0 1000 300" preserveAspectRatio="none">
+          <polygon points="0,300 0,210 150,110 260,190 400,70 540,180 660,90 800,200 920,120 1000,190 1000,300" />
+        </svg>
+        <svg className="kr-mountains kr-mountains-front" viewBox="0 0 1000 300" preserveAspectRatio="none">
+          <polygon points="0,300 0,250 190,150 340,250 520,140 700,260 850,170 1000,250 1000,300" />
+        </svg>
+      </div>
 
-      <div className="kr-bg" aria-hidden="true" />
-      <div className="kr-atmosphere" aria-hidden="true" />
-      <div className="kr-track-glow" aria-hidden="true" />
+      <img className="kr-logo" src="/kart/logo.png" alt="Kart Smash Ridge — Play at the Top" />
 
-      <div className="kr-spin" aria-hidden="true"><img src="/kart/nova-spin.png" alt=""/></div><header className="kr-topbar">
-        <img className="kr-logo" src="/kart/logo-crop.png" alt="Kart Smash Ridge — Play at the Top" />
-        <div className="kr-economy">
-          <div className="kr-currency kr-coins" aria-label={`${coins} coins`}>
-            <span className="kr-currency-icon"><Coins size={21} strokeWidth={2.4} /></span>
-            <strong>{coins.toLocaleString()}</strong>
-          </div>
-          <div className="kr-currency kr-gems" aria-label={`${gems} gems`}>
-            <span className="kr-currency-icon"><Gem size={21} strokeWidth={2.2} /></span>
-            <strong>{gems.toLocaleString()}</strong>
-          </div>
-          <button className="kr-sound" type="button" onClick={onToggleSound} aria-label={soundOn ? "Turn sound off" : "Turn sound on"}>
-            {soundOn ? <Volume2 /> : <VolumeX />}
-          </button>
-        </div>
-      </header>
-
-      <section className="kr-left-panel" aria-label="Main menu">
-        <div className="kr-play-row">
-          <button className="kr-play" type="button" onClick={onPlay}>
-            <Play className="kr-play-icon" fill="currentColor" />
-            <span>PLAY</span>
-          </button>
-          <button className="kr-length" type="button" onClick={onToggleMatchLength} aria-label="Toggle match length">
-            <Clock3 />
-            <span>{matchLength === 90 ? "90 sec" : "3 min"}</span>
-          </button>
-        </div>
-
-        <button className="kr-daily" type="button" onClick={onDaily}>
-          <Gift />
-          <span>{dailyLabel || "Daily Challenge"}</span>
-          <ChevronRight className="kr-daily-arrow" />
+      <div className="kr-economy">
+        <button type="button" className="kr-pill kr-coins" aria-label={`${coins} coins — open garage`} onClick={onGarage}>
+          <span className="kr-coin-icon"><Coins aria-hidden="true" /></span>
+          <strong>{coins.toLocaleString()}</strong>
         </button>
+        <button type="button" className="kr-pill kr-gems" aria-label={`${gems} diamonds — open garage`} onClick={onGarage}>
+          <span className="kr-gem-icon"><Gem aria-hidden="true" /></span>
+          <strong>{gems.toLocaleString()}</strong>
+        </button>
+        <button type="button" className="kr-pill kr-sound" aria-label={soundOn ? "Turn sound off" : "Turn sound on"} onClick={onToggleSound}>
+          {soundOn ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+        </button>
+      </div>
 
-        <nav className="kr-menu-grid" aria-label="Game menu">
-          {menuItems.map(({ label, Icon, action }) => (
-            <button className="kr-menu-button" key={action} type="button" onClick={() => menuAction(action)}>
-              <Icon aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="kr-account-row">
-          <div className={`kr-player ${editingName ? "is-editing" : ""}`}>
-            <span className="kr-avatar"><UserRound /></span>
-            <input
-              ref={nameRef}
-              aria-label="Player name"
-              value={name}
-              maxLength={18}
-              readOnly={!editingName}
-              onChange={(event) => setName(event.target.value)}
-              onBlur={() => setEditingName(false)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  setEditingName(false);
-                  nameRef.current?.blur();
-                }
-              }}
-            />
-            <button
-              className="kr-edit-name"
-              type="button"
-              aria-label={editingName ? "Finish editing player name" : "Edit player name"}
-              onClick={() => setEditingName((value) => !value)}
-            >
-              <Pencil />
-            </button>
-          </div>
-
-          <button className="kr-google" type="button" onClick={onGoogleSignIn}>
-            <svg className="kr-google-mark" viewBox="0 0 48 48" aria-hidden="true">
-              <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.9 6.1-15Z"/>
-              <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 2-6.9 2-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20 20 0 0 0 24 44Z"/>
-              <path fill="#FBBC05" d="M12.6 27.6a12 12 0 0 1 0-7.2v-5.3H5.8a20 20 0 0 0 0 17.8l6.8-5.3Z"/>
-              <path fill="#EA4335" d="M24 12c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.9 29.5 4 24 4A20 20 0 0 0 5.8 15.1l6.8 5.3C14.2 15.6 18.7 12 24 12Z"/>
-            </svg>
-            <span>Sign in with Google</span>
+      <div className="kr-account">
+        <div className={`kr-player ${editingName ? "is-editing" : ""}`}>
+          <input
+            ref={nameRef}
+            aria-label="Player name"
+            value={name}
+            maxLength={18}
+            readOnly={!editingName}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => setEditingName(false)}
+            onKeyDown={(e) => { if (e.key === "Enter") { setEditingName(false); nameRef.current?.blur(); } }}
+          />
+          <button type="button" className="kr-edit-name"
+            aria-label={editingName ? "Finish editing player name" : "Edit player name"}
+            onClick={() => setEditingName((v) => !v)}>
+            <Pencil aria-hidden="true" />
           </button>
         </div>
+        <button type="button" className="kr-google" onClick={onGoogleSignIn}>
+          <span className="kr-google-g" aria-hidden="true">G</span>
+          <span>Sign in with Google</span>
+        </button>
+      </div>
+
+      <section className="kr-left" aria-label="Main menu">
+        <div className="kr-play-row">
+          <button type="button" className="kr-play" onClick={onPlay}>PLAY</button>
+          <button type="button" className="kr-length" aria-label="Toggle match length" onClick={onToggleMatchLength}>
+            {matchLength === 90 ? "90 sec" : "3 min"}
+          </button>
+        </div>
+        <button type="button" className="kr-daily" onClick={onDaily}>
+          {dailyLabel || "Daily Challenge · +70 XP"}
+        </button>
       </section>
 
-      <section className="kr-hero" aria-label={`Featured kart: NOVA Royal GT, ${mapTheme}`}>
-        <div className="kr-hero-halo" />
-        <div className="kr-hero-art">
-          <img src="/kart/nova-hero.png" alt="NOVA, the crowned purple monkey, driving the purple and gold Royal GT kart" />
-        </div>
-        <div className="kr-podium" aria-hidden="true">
-          <span className="kr-podium-top" />
-          <span className="kr-podium-base" />
-        </div>
-        <div className="kr-nameplate">NOVA <i>·</i> Royal GT</div>
-      </section>
+      <div className="kr-hero" aria-hidden="true">
+        <div className="kr-hero-shadow" />
+        <img src="/kart/hero-kart.png" alt="" />
+      </div>
+
+      <nav className="kr-dock" aria-label="Game menu">
+        <button type="button" className="kr-dock-btn" onClick={onGarage}>Garage</button>
+        <button type="button" className="kr-dock-btn" onClick={onCreate}>Create Room</button>
+        <button type="button" className="kr-dock-btn" onClick={onJoin}>Join Room</button>
+        {(["snow", "desert", "candy"] as const).map((id) => (
+          <button key={id} type="button"
+            className={`kr-dock-btn kr-map-btn ${mapTheme === id ? "is-selected" : ""}`}
+            aria-pressed={mapTheme === id}
+            aria-label={`Select ${id} map`}
+            onClick={() => onSelectMap?.(id)}>
+            {id[0].toUpperCase() + id.slice(1)}
+          </button>
+        ))}
+      </nav>
     </main>
   );
 }

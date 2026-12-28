@@ -150,7 +150,7 @@ export function buildRacer(index: number): BuiltRacer {
     emissive: new THREE.Color(R.accent), emissiveIntensity: idx === 3 ? 0.02 : 0.22 });
   const chrome = gloss("#C9D4E2", 0.16, 0.85);
   const darkMetal = gloss("#232B38", 0.34, 0.55);
-  const tyre = gloss("#1B2230", 0.88, 0.02);
+  const tyre = gloss("#0A0A0C", 0.96, 0.0); /* tyre pura kaala dikhe, neela/bhura nahi */
 
   /* ---------- sculpted kart shell: extruded side profile, bevelled ---------- */
   {
@@ -287,7 +287,7 @@ export function buildRacer(index: number): BuiltRacer {
 
   /* ============================ DRIVER ============================ */
   const driver = new THREE.Group(); driver.name = "driver";
-  driver.position.set(0, -2, -4); driver.scale.setScalar(1.0); body.add(driver);
+  driver.position.set(0, 6, -6); driver.scale.setScalar(0.86); body.add(driver);
   const D = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: V3,
              scale: V3 = [1, 1, 1], rot: V3 = [0, 0, 0]) =>
     put(driver, geo, mat, pos, scale, rot, "driver");
@@ -324,7 +324,7 @@ export function buildRacer(index: number): BuiltRacer {
 
   /* ---------- BIG sculpted head ---------- */
   const head = new THREE.Group(); head.name = "driver";
-  head.position.set(0, 82, -8); head.scale.setScalar(0.92); driver.add(head);
+  head.position.set(0, 80, -8); head.scale.setScalar(0.8); driver.add(head);
   const H = (geo: THREE.BufferGeometry, mat: THREE.Material, pos: V3,
              scale: V3 = [1, 1, 1], rot: V3 = [0, 0, 0]) =>
     put(head, geo, mat, pos, scale, rot, "driver");

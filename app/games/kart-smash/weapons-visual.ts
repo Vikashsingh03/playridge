@@ -516,7 +516,7 @@ function mountMine(meta: WeaponVisualMeta): BuiltWeaponMount {
   }
   /* the bomb itself, fuse up, eye facing rear traffic */
   const { group: bomb, eye } = buildBomb(meta, 28);
-  bomb.position.set(0, 92, -72); bomb.scale.setScalar(1.12); bomb.rotation.y = Math.PI; recoil.add(bomb);
+  bomb.position.set(0, 76, -66); bomb.scale.setScalar(0.72); bomb.rotation.y = Math.PI; recoil.add(bomb);
   glowMats.push(eye.material as THREE.MeshBasicMaterial);
   /* spare mini-bombs in side racks */
   for (const sd of [-1, 1]) {

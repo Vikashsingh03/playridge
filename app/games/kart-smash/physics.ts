@@ -45,8 +45,8 @@ export type SurfaceParams = {
 };
 export const SURFACES: Record<Surface, SurfaceParams> = {
   asphalt: { grip: 7.5, driftGrip: 1.5, tauMul: 1.0, maxMul: 1.0, turnMul: 1.0, knockbackDecay: 2.4 },
-  snow: { grip: 4.2, driftGrip: 1.0, tauMul: 1.25, maxMul: 0.97, turnMul: 0.82, knockbackDecay: 1.6 },
-  sand: { grip: 6.0, driftGrip: 2.3, tauMul: 1.45, maxMul: 0.88, turnMul: 0.9, knockbackDecay: 3.2 },
+  snow: { grip: 6.4, driftGrip: 1.45, tauMul: 1.05, maxMul: 0.98, turnMul: 0.95, knockbackDecay: 2.0 }, /* pehle grip 4.2/turn .82: fisalta+sluggish lagta tha */
+  sand: { grip: 6.6, driftGrip: 1.9, tauMul: 1.15, maxMul: 0.93, turnMul: 0.94, knockbackDecay: 2.8 },
   candy: { grip: 9.0, driftGrip: 2.0, tauMul: 1.1, maxMul: 0.96, turnMul: 1.05, knockbackDecay: 2.8 },
   tunnel: { grip: 8.0, driftGrip: 1.6, tauMul: 0.95, maxMul: 1.02, turnMul: 1.0, knockbackDecay: 2.4 },
 };
@@ -155,21 +155,22 @@ export type DriveResult = {
  *  and sand/snow change how fast lateral velocity dies. */
 export function stepDrive(o: {
   vx: number; vz: number; angle: number; throttle: number; // -0.55..1
-  boost: boolean; octo?: boolean; botSpeedMul?: number;
-  drifting: boolean; grounded: boolean; surface: Surface; slope?: number; dt: number;
+  boost: boolean; boostMul?: number; octo?: boolean; botSpeedMul?: number;
+  drifting: boolean; driftBlend?: number; grounded: boolean; surface: Surface; slope?: number; dt: number;
 }): DriveResult {
   const s = SURFACES[o.surface];
   const ca = Math.cos(o.angle), sa = Math.sin(o.angle);
   let f = o.vx * ca + o.vz * sa;
   let l = -o.vx * sa + o.vz * ca;
-  const maxSpeed = PHYS.maxSpeed * (o.boost ? PHYS.boostMul : 1) *
+  const maxSpeed = PHYS.maxSpeed * (o.boost ? PHYS.boostMul : (o.boostMul ?? 1)) * /* gas boost gradual ramp, ekdum jump nahi */
     (o.octo ? PHYS.octoMul : 1) * (o.botSpeedMul ?? 1) * s.maxMul;
   let targetF = clamp(o.throttle, -0.6, 1) * maxSpeed;
-  if (o.drifting && o.grounded) targetF *= 0.92;
+  if (o.grounded) targetF *= 1 - 0.08 * clamp(o.driftBlend ?? (o.drifting ? 1 : 0), 0, 1);
   const tau = (o.boost ? 0.32 : targetF < f ? 0.28 : 0.5) * s.tauMul;
   f += (targetF - f) * expAlpha(o.dt, tau);
   if (o.grounded && o.slope) f += slopeAccel(o.slope) * Math.max(0, o.dt);
-  const grip = !o.grounded ? PHYS.airGrip : o.drifting ? s.driftGrip : s.grip;
+  const db = clamp(o.driftBlend ?? (o.drifting ? 1 : 0), 0, 1);
+  const grip = !o.grounded ? PHYS.airGrip : s.grip + (s.driftGrip - s.grip) * db; /* drift grip gradual, jerk nahi */
   l *= Math.exp(-grip * Math.max(0, o.dt));
   return {
     vx: ca * f - sa * l, vz: sa * f + ca * l, forward: f, lateral: l,

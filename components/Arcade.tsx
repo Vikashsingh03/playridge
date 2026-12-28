@@ -29,6 +29,7 @@ import {
   Check,
   Crown,
 } from "lucide-react";
+import { goLandscapeFromTap } from "@/lib/landscape";
 import type { User } from "firebase/auth";
 import { cloud } from "@/lib/config";
 import {
@@ -487,7 +488,7 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
                 .filter((x) => panel === "favorites" ? favorites.includes(x.id as never)
                   : (x.name + " " + x.category).toLowerCase().includes(query.trim().toLowerCase()))
                 .map((x) => (
-                  <Link className="result" key={x.id} onClick={() => { if (panel === "search") remember(query || x.name); close(); }} href={x.href}>
+                  <Link className="result" key={x.id} onClick={() => { if (x.id === "kart-smash") goLandscapeFromTap(); if (panel === "search") remember(query || x.name); close(); }} href={x.href}>
                     <img src={x.img} alt="" style={{ width: 44, height: 44, objectFit: x.id === "ludo-ridge" ? "contain" : "cover", background: x.id === "ludo-ridge" ? "#3b0f8f" : undefined, borderRadius: 10 }} />
                     {x.name}
                   </Link>

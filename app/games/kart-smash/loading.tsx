@@ -6,7 +6,7 @@ export default function Loading() {
         inset: 0,
         zIndex: 999,
         background:
-          "repeating-conic-gradient(#0A56D8 0% 25%, #0847B8 0% 50%) 0 0 / 84px 84px",
+          "radial-gradient(ellipse at 50% 68%, rgba(124,58,237,.5), transparent 55%), linear-gradient(180deg,#05081C,#0B1233 58%,#160B33)",
         fontFamily: "'Lilita One', sans-serif",
         overflow: "hidden",
       }}
@@ -51,7 +51,7 @@ export default function Loading() {
               textShadow: "0 3px 0 rgba(4,32,96,.55)",
             }}
           >
-            Loading...
+            Loading the arena…
           </span>
           <span
             style={{
@@ -100,9 +100,21 @@ export default function Loading() {
         </svg>
         <div style={{ fontSize: 25 }}>PlayRidge</div>
       </div>
+      <a
+        href="/"
+        style={{
+          position: "absolute", left: "50%", top: "38%", transform: "translateX(-50%)",
+          color: "#fff", background: "rgba(10,16,34,.85)", border: "2px solid #38E8FF",
+          borderRadius: 999, padding: "10px 22px", fontSize: 16, fontWeight: 900,
+          textDecoration: "none", opacity: 0, pointerEvents: "none",
+          animation: "ksloadescape .4s ease 6s forwards",
+        }}
+      >
+        Taking long? Tap to open PlayRidge home
+      </a>
       <style>
         {
-          "@keyframes ksloadspin{to{transform:rotate(360deg)}}@keyframes ksloadbar{0%{width:18%}55%{width:62%}100%{width:88%}}"
+          "@keyframes ksloadspin{to{transform:rotate(360deg)}}@keyframes ksloadbar{0%{width:18%}55%{width:62%}100%{width:88%}}@keyframes ksloadescape{to{opacity:1;pointer-events:auto}}"
         }
       </style>
     </main>

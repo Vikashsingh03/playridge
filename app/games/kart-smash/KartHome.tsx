@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Pencil, Volume2, VolumeX, Coins, Gem } from "lucide-react";
+import { Pencil, Volume2, VolumeX, Coins, Gem, LogOut } from "lucide-react";
+import Link from "next/link";
 import "./kart-home.css";
 
 export type KartHomeProps = {
@@ -24,6 +25,7 @@ export type KartHomeProps = {
   soundOn: boolean;
   onToggleSound: () => void;
   onFirstTap?: () => void;
+  onExit: () => void;
 };
 
 /* Sunset Ridge home (Demo 3, Vikash confirmed 29 Dec 2026).
@@ -34,7 +36,7 @@ export default function KartHome(props: KartHomeProps) {
   const {
     name, setName, coins, gems, mapTheme, matchLength, dailyLabel,
     onPlay, onToggleMatchLength, onDaily, onGarage, onCreate, onJoin,
-    onSelectMap, onGoogleSignIn, soundOn, onToggleSound, onFirstTap,
+    onSelectMap, onGoogleSignIn, soundOn, onToggleSound, onFirstTap, onExit,
   } = props;
 
   const nameRef = useRef<HTMLInputElement>(null);
@@ -54,6 +56,10 @@ export default function KartHome(props: KartHomeProps) {
       </div>
 
       <img className="kr-logo" src="/kart/logo.png" alt="Kart Smash Ridge — Play at the Top" />
+
+      <Link href="/" data-kart-exit className="kr-pill kr-exit" aria-label="Exit to PlayRidge home" onClick={onExit}>
+        <LogOut aria-hidden="true" /><span>EXIT</span>
+      </Link>
 
       <div className="kr-economy">
         <button type="button" className="kr-pill kr-coins" aria-label={`${coins} coins — open garage`} onClick={onGarage}>

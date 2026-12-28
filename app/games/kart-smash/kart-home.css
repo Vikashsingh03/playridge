@@ -225,3 +225,8 @@
   .kr-avatar{flex-basis:28px!important;width:28px!important;height:28px!important}
   .kr-player input{font-size:12px!important}
 }
+
+.kr-exit { position:absolute; z-index:5; left:max(2.5%, env(safe-area-inset-left)); top:3%;
+  text-decoration:none; color:#fff; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.kr-exit:active { transform:translateY(2px) scale(.985); filter:brightness(1.12); }
+.kr-exit:focus-visible { outline:3px solid #fff; outline-offset:2px; }

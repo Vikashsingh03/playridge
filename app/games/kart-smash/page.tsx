@@ -752,7 +752,7 @@ function respawn(sim: Sim, k: Kart) {
   }
   k.x = best.x; k.z = best.z; k.y = 0; k.vy = 0; k.vx = 0; k.vz = 0; k.kbx = 0; k.kbz = 0; k.prevGroundY = 0; k.lvl = 0; k.grounded = true;
   k.angle = Math.atan2(-best.z, -best.x); k.hp = 100; k.alive = true;
-  k.smSteer = 0; k.smThrottle = 0; k.smGas = 0; k.driftBlend = 0; k.steer = 0;
+  k.smSteer = 0; k.smThrottle = 0.85; k.smGas = 0; k.driftBlend = 0; k.steer = 0; k.stuckT = 0; k.unstuckT = 0; k.smMx = 0; k.smMy = 0; k.driftCharge = 0; k.driftT = 0; k.lastX = k.x; k.lastZ = k.z;
   k.shieldT = 2; k.boostT = 0; k.magnetT = 0; k.octoT = 0; k.beastT = 0; k.weapon = "none"; k.ammo = 0; k.reserve = "none"; k.reserveAmmo = 0;
   sim.events.push({ k: "respawn", x: k.x, z: k.z, a: k.idx });
 }
@@ -1083,7 +1083,7 @@ function stepSim(sim: Sim, dt: number) {
     const inp = k.input;
     /* bot unstuck: reverse out if barely moving */
     if (k.bot) {
-      if (k.unstuckT > 0) { k.unstuckT -= dt; k.angle += k.strafe * 1.9 * dt; inp.mx = -Math.cos(k.angle); inp.my = -Math.sin(k.angle); inp.drift = false; }
+      if (k.unstuckT > 0) { k.unstuckT -= dt; inp.mx = -Math.cos(k.angle); inp.my = -Math.sin(k.angle); inp.drift = false; }
       else if (Math.hypot(k.vx, k.vz) < 55 && sim.elapsed > 3) { k.stuckT += dt; if (k.stuckT > 0.45) { k.unstuckT = 0.6; k.stuckT = 0; } }
       else k.stuckT = 0;
     }
@@ -1103,11 +1103,11 @@ function stepSim(sim: Sim, dt: number) {
       const trD = physTurnRate({ mode: "direct", drifting: true, grounded: k.grounded, surface, speed });
       const turnRate = trN + (trD - trN) * k.driftBlend; /* drift turn gradual */
       /* steer ease: dabane par naram, chhodne par tez wapas */
-      k.smSteer += (inp.steer - k.smSteer) * (1 - Math.exp(-dt / (inp.steer !== 0 ? 0.09 : 0.055)));
+      k.smSteer += (inp.steer - k.smSteer) * (1 - Math.exp(-dt / (inp.steer !== 0 ? 0.045 : 0.04)));
       if (Math.abs(k.smSteer) < 0.002 && inp.steer === 0) k.smSteer = 0;
-      k.angle += k.smSteer * turnRate * dt;
+      k.angle += k.smSteer * turnRate * dt * ((k.vx * Math.cos(k.angle) + k.vz * Math.sin(k.angle)) < -20 ? -1 : 1);
       k.steer = k.smSteer;
-      throttle = inp.brake ? -0.6 : inp.gas ? 1 : 0.72;
+      throttle = inp.brake ? -0.6 : inp.gas ? 1 : 0.88;
     } else if (mag > 0.12) {
       const want = Math.atan2(inp.my, inp.mx);
       const diff = angDiff(want, k.angle);
@@ -1118,12 +1118,12 @@ function stepSim(sim: Sim, dt: number) {
       k.angle += turn; k.steer = clamp(diff, -1, 1);
       throttle = Math.abs(diff) > 2.45 ? -0.42 : mag;
     } else { k.smSteer += (0 - k.smSteer) * (1 - Math.exp(-dt / 0.055)); if (Math.abs(k.smSteer) < 0.002) k.smSteer = 0; k.steer = k.smSteer; }
-    const drifting = inp.drift && speed > 150 && k.grounded;
+    const drifting = inp.drift && k.grounded && (k.driftT > 0 ? speed > 110 : speed > 170 && (Math.abs(k.steer) > 0.15 || k.bot));
     k.driftBlend += ((drifting ? 1 : 0) - k.driftBlend) * (1 - Math.exp(-dt / 0.13));
     if (k.driftBlend < 0.01 && !drifting) k.driftBlend = 0;
     /* gas/brake/throttle gradual: pedal dabte hi speed jump nahi */
     k.smGas += ((inp.gas && !k.bot ? 1 : 0) - k.smGas) * (1 - Math.exp(-dt / 0.35));
-    k.smThrottle += (throttle - k.smThrottle) * (1 - Math.exp(-dt / (inp.brake ? 0.13 : inp.gas ? 0.2 : 0.28)));
+    k.smThrottle += (throttle - k.smThrottle) * (1 - Math.exp(-dt / (inp.brake ? 0.1 : 0.08)));
     throttle = k.smThrottle;
     const ca0 = Math.cos(k.angle), sa0 = Math.sin(k.angle);
     const slipAngle = Math.atan2(-k.vx * sa0 + k.vz * ca0, Math.abs(k.vx * ca0 + k.vz * sa0) + 1);
@@ -1162,9 +1162,9 @@ function stepSim(sim: Sim, dt: number) {
        mein pin ho toh sabse khuli disha sample karke wahan shove karo */
     if (!k.bot) {
       if (k.unstuckT > 0) k.unstuckT -= dt;
-      else if (throttle > 0.4 && speed < 65 && sim.elapsed > 2 && k.grounded) {
+      else if (throttle > 0.4 && sim.elapsed > 2 && k.grounded && Math.hypot(k.x - k.lastX, k.z - k.lastZ) < 40) {
         k.stuckT += dt;
-        if (k.stuckT > 0.4) {
+        if (k.stuckT > 0.6) {
           k.stuckT = 0; k.unstuckT = 1.4;
           let bestA = k.angle + Math.PI, bestScore = -Infinity;
           for (let i = 0; i < 12; i++) {
@@ -1179,16 +1179,18 @@ function stepSim(sim: Sim, dt: number) {
               if (Math.abs(px - w.x) < w.w / 2 + 34 && Math.abs(pz - w.z) < w.d / 2 + 34) { clear = -1; break; }
             }
             if (clear < 0) continue;
+            for (const o of sim.karts) { if (o.idx !== k.idx && o.alive && Math.hypot(px - o.x, pz - o.z) < 150) { clear = -1; break; } }
+            if (clear < 0) continue;
             /* reverse-of-facing aur centre ki taraf halki preference */
             const score = Math.cos(angDiff(a, k.angle + Math.PI)) * 0.6
               + Math.cos(angDiff(a, Math.atan2(-k.z, -k.x))) * 0.4 - Math.abs(gh.y - k.y) / 300;
             if (score > bestScore) { bestScore = score; bestA = a; }
           }
-          k.angle = bestA;
-          k.vx = Math.cos(bestA) * 350; k.vz = Math.sin(bestA) * 350;
+          k.angle += clamp(angDiff(bestA, k.angle), -0.9, 0.9); k.smSteer = 0; k.smMx = 0; k.smMy = 0;
+          k.vx = Math.cos(bestA) * 330; k.vz = Math.sin(bestA) * 330; k.lastX = k.x; k.lastZ = k.z;
           sim.events.push({ k: "land", x: k.x, z: k.z, a: k.idx });
         }
-      } else k.stuckT = 0;
+      } else { k.stuckT = 0; k.lastX = k.x; k.lastZ = k.z; }
     }
     k.wheelSpin += (f * dt) / 17;
     /* ===== multi-level height: ramp par smooth chadhai/utrai, deck se
@@ -1273,6 +1275,20 @@ function stepSim(sim: Sim, dt: number) {
       b.x = hit.b.x; b.z = hit.b.z; b.vx = hit.b.vx; b.vz = hit.b.vz;
       if ((a.boostT > 0 || a.beastT > 0) && hit.impact > (a.beastT > 0 ? 180 : 240) && a.ramCd <= 0) { a.ramCd = 0.9; damage(sim, b, a.beastT > 0 ? 24 : 18, a.idx, hit.nx * (a.beastT > 0 ? 560 : 420), hit.nz * (a.beastT > 0 ? 560 : 420)); }
       if ((b.boostT > 0 || b.beastT > 0) && hit.impact > (b.beastT > 0 ? 180 : 240) && b.ramCd <= 0) { b.ramCd = 0.9; damage(sim, a, b.beastT > 0 ? 24 : 18, b.idx, -hit.nx * (b.beastT > 0 ? 560 : 420), -hit.nz * (b.beastT > 0 ? 560 : 420)); }
+    }
+  }
+  /* kart-kart push ke baad wall re-resolve: bot player ko deewar me dhakele to
+     wapas bahar, wedge ping-pong band */
+  for (const k of sim.karts) {
+    if (!k.alive) continue;
+    const lim2 = HALF - WALL - 26;
+    k.x = clamp(k.x, -lim2, lim2); k.z = clamp(k.z, -lim2, lim2);
+    for (const w of allWalls(sim.map)) {
+      if (!wallApplies(w, k.lvl)) continue;
+      const baseY = w.l === 1 ? DECK_Y : w.l === 2 ? TUN_Y : w.l === 3 ? Math.min(k.y, DECK_Y) : w.l === 4 ? Math.max(k.y, TUN_Y) : 0;
+      if (k.y > baseY + 80) continue;
+      const hit = resolveCircleAabb({ x: k.x, z: k.z, radius: PHYS.kartRadius, box: w });
+      if (hit) { k.x = hit.x; k.z = hit.z; }
     }
   }
   /* projectiles */
@@ -1515,7 +1531,7 @@ class Scene3D {
   shockwaves: { blast: BuiltShockwave; t: number }[] = [];
   platform: THREE.Mesh; floorMat: THREE.MeshStandardMaterial | null = null; floorTex = {} as Record<MapId, THREE.Texture>; mapTheme: MapId = "snow"; themeGroups: Record<string, THREE.Group> = {}; mapGroups = {} as Record<MapId, THREE.Group>; themeDecor = {} as Record<MapId, THREE.Group>; roofMats = {} as Record<MapId, THREE.MeshStandardMaterial>; tunWallMats = {} as Record<MapId, THREE.MeshStandardMaterial>; ceilMats = {} as Record<MapId, THREE.MeshStandardMaterial>; skyMat: THREE.MeshBasicMaterial | null = null; skyTex = {} as Record<MapId, THREE.Texture>; waterMat: THREE.MeshStandardMaterial | null = null; aoMat: THREE.MeshBasicMaterial | null = null; topView = false; freeCam: { p: THREE.Vector3; l: THREE.Vector3 } | null = null; menuBackdrop!: THREE.Mesh; arenaObjects: {o:THREE.Object3D;vis:boolean}[] = []; trailMesh!: THREE.InstancedMesh; trailTArr=new Float32Array(180).fill(1); trailHead=0; trailT=0; private trailM=new THREE.Matrix4(); private trailQ=new THREE.Quaternion(); private trailE=new THREE.Euler(); private trailC=new THREE.Color();
   sun: THREE.DirectionalLight; camHeading = 0; camPos = new THREE.Vector3(250, 190, 1560);
-  fov = 58; shake = 0; time = 0; mobile = false; pixelRatio = 1; viewW = 844; viewH = 390;
+  fov = 58; shake = 0; camPull = 0; private renderPos = new THREE.Vector3(); time = 0; mobile = false; pixelRatio = 1; viewW = 844; viewH = 390;
   /* quality ladder: 0 high / 1 medium / 2 low / 3 potato (DPR+shadow+particles) */
   qualityTier = 0; private basePixelRatio = 1; private particleScale = 1;
   decorSprites: THREE.Sprite[] = []; private lastMenuState: boolean | null = null;
@@ -2391,7 +2407,7 @@ class Scene3D {
     myIdx: number; elapsed: number; menu: boolean; home?: boolean; garage?: boolean; heroImg?: boolean; dt: number; countT: number; wheel?: string;
     charOf?: number[]; menuChar?: number;
   }) {
-    const dt = Math.min(opts.dt, 0.05);
+    const dt = Math.min(opts.dt, 0.1);
     this.time += dt;
     const showArena = !opts.menu || this.topView || !!this.freeCam;
     this.lastMenuState = opts.menu;
@@ -2608,7 +2624,7 @@ class Scene3D {
       if (Math.abs(this.fov - 54) > 0.1) { this.fov += (54 - this.fov) * dt * 3; this.camera.fov = this.fov; this.camera.updateProjectionMatrix(); }
     } else {
       this.camera.clearViewOffset();
-      const camTau = opts.countT > 0 ? 0.45 : 0.14;
+      const camTau = opts.countT > 0 ? 0.45 : 0.08;
       this.camHeading += angDiff(me.angle, this.camHeading) * (1 - Math.exp(-dt / camTau)); /* camera jerk nahi, naram follow */
       const speed01 = clamp(me.speed / 380, 0, 1.4);
       const aspect = this.viewW / Math.max(1, this.viewH);
@@ -2623,9 +2639,9 @@ class Scene3D {
         height + me.y * 0.88,
         me.z - Math.sin(this.camHeading) * dist,
       );
+      desired.x = clamp(desired.x, -HALF + 90, HALF - 90);
+      desired.z = clamp(desired.z, -HALF + 90, HALF - 90);
       this.camPos.lerp(desired, 1 - Math.exp(-9 * dt));
-      this.camPos.x = clamp(this.camPos.x, -HALF + 90, HALF - 90); /* v34 camera arena ke andar, purple wall bottom void khatam */
-      this.camPos.z = clamp(this.camPos.z, -HALF + 90, HALF - 90);
       /* occlusion pull-in: flyover deck / tunnel roof / ramp / block camera
          aur kart ke beech aaye toh camera usi taraf khinch aao — kart kabhi
          deck ke neeche ya tunnel exit par chhupa nahi rahega */
@@ -2633,7 +2649,7 @@ class Scene3D {
         const tx = me.x, ty = me.y + 42, tz = me.z;
         const mdef = MAPS[this.mapTheme];
         let hitT = -1;
-        for (let i = 1; i <= 22; i++) {
+        for (let i = 1; i <= 17; i++) { /* t>0.72 (kart ke bagal) ignore: wahi driver-zoom karta tha */
           const t = i / 24; /* kart ke bilkul paas wala hissa skip */
           const px = this.camPos.x + (tx - this.camPos.x) * t;
           const py = this.camPos.y + (ty - this.camPos.y) * t;
@@ -2652,18 +2668,19 @@ class Scene3D {
             if (w.l === 2 && py > TUN_Y && py < TUN_Y + 152 && Math.abs(px - w.x) < w.w / 2 && Math.abs(pz - w.z) < w.d / 2) { hit = true; break; }
             if (w.l === 1 && py > DECK_Y && py < DECK_Y + 48 && Math.abs(px - w.x) < w.w / 2 && Math.abs(pz - w.z) < w.d / 2) { hit = true; break; }
           }
-          if (hit) hitT = t;
+          if (hit) { hitT = t; break; } /* pehla occluder, last nahi */
         }
-        if (hitT >= 0) {
-          const f = Math.min(0.8, hitT + 0.1);
-          this.camPos.set(
-            this.camPos.x + (tx - this.camPos.x) * f,
-            this.camPos.y + (ty - this.camPos.y) * f,
-            this.camPos.z + (tz - this.camPos.z) * f,
-          );
-        }
+        const camDistNow = Math.hypot(tx - this.camPos.x, tz - this.camPos.z) || 1;
+        const fMax = Math.max(0, 1 - 330 / camDistNow); /* camera kart se kam se kam ~330 door */
+        const fTarget = hitT >= 0 ? clamp(hitT - 0.06, 0, fMax) : 0;
+        this.camPull += (fTarget - this.camPull) * (1 - Math.exp(-(fTarget > this.camPull ? 18 : 3.5) * dt));
+        this.renderPos.set(
+          this.camPos.x + (tx - this.camPos.x) * this.camPull,
+          this.camPos.y + (ty - this.camPos.y) * this.camPull,
+          this.camPos.z + (tz - this.camPos.z) * this.camPull,
+        );
       }
-      this.camera.position.copy(this.camPos);
+      this.camera.position.copy(this.renderPos);
       if (this.shake > 0.2) {
         this.camera.position.x += (Math.random() * 2 - 1) * this.shake;
         this.camera.position.y += (Math.random() * 2 - 1) * this.shake * 0.7;
@@ -2956,6 +2973,10 @@ export default function KartSmashRidge() {
       setTimeout(lock, 600);
     } catch {}
   };
+  const exitToPlayRidge = () => {
+    try { (window.screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.(); } catch {}
+    try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); } catch {}
+  };
   const audio = () => {
     if (!audioRef.current) audioRef.current = new KartAudio();
     return audioRef.current;
@@ -3066,7 +3087,7 @@ export default function KartSmashRidge() {
         case "driftboost": if (e.a === my) { au?.driftSnd(); au?.boost(); vibrate(25); } break;
         case "horn": au?.horn(sScale); break;
         case "portal": au?.portal(sScale); sc?.burst(e.x!, 70, e.z!, "#c084fc", 22, 190, 280, 15, 0.7); break;
-        case "respawn": sc?.burst(e.x!, 50, e.z!, "#a3e635", 20, 160, 320, 14, 0.7); sc?.ring(e.x!, e.z!, 95, "#a3e635"); break;
+        case "respawn": sc?.burst(e.x!, 50, e.z!, "#a3e635", 20, 160, 320, 14, 0.7); sc?.ring(e.x!, e.z!, 95, "#a3e635"); if (e.a === my && sc && e.x !== undefined && e.z !== undefined) { sc.camHeading = Math.atan2(-e.z, -e.x); sc.camPos.set(e.x - Math.cos(sc.camHeading) * CAMERA_CLOSE.spawnDist, 230, e.z - Math.sin(sc.camHeading) * CAMERA_CLOSE.spawnDist); sc.camPull = 0; } break;
         case "kill": {
           const atk = roster[e.a ?? -1], vic = roster[e.b ?? -1];
           if (atk && vic) pushFeed(e.a === e.b ? `${vic.name} got smashed!` : e.a === my ? `You KO'd ${vic.name}!` : e.b === my ? `${atk.name} KO'd you` : `${atk.name} KO'd ${vic.name}`, colorFor(e.a ?? 0));
@@ -3104,21 +3125,29 @@ export default function KartSmashRidge() {
   function localInput(): Input {
     const inp = inputRef.current;
     const k = inp.keys;
-    let steer = inp.steer;
+    const ps = pointerRef.current;
+    let steer = ps.steerR.size > 0 && ps.steerL.size === 0 ? 1 : ps.steerL.size > 0 && ps.steerR.size === 0 ? -1 : inp.steer;
     if (k.has("a") || k.has("arrowleft")) steer = -1;
     if (k.has("d") || k.has("arrowright")) steer = 1;
-    const gas = inp.gas || k.has("w") || k.has("arrowup");
-    const brake = inp.brake || k.has("s") || k.has("arrowdown");
+    const gas = ps.gas.size > 0 || k.has("w") || k.has("arrowup");
+    const brake = ps.brake.size > 0 || k.has("s") || k.has("arrowdown");
     const out = inputPoolRef.current; /* pooled: har frame naya object nahi */
     out.mx = 0; out.my = 0; out.steer = steer; out.gas = gas; out.brake = brake;
-    out.fire = inp.fire || k.has(" ") || k.has("f");
-    out.drift = inp.drift || k.has("shift");
-    out.jump = inp.jump || k.has("j");
+    out.fire = pointerRef.current.fire.size > 0 || k.has(" ") || k.has("f");
+    out.drift = pointerRef.current.drift.size > 0 || k.has("shift");
+    out.jump = pointerRef.current.jump.size > 0 || k.has("j");
     out.horn = inp.horn || k.has("h");
-    out.swap = inp.swap || k.has("q") || k.has("tab");
+    out.swap = pointerRef.current.swap.size > 0 || k.has("q") || k.has("tab");
     return out;
   }
 
+  function resetInput() {
+    for (const s of Object.values(pointerRef.current)) s.clear();
+    const inp = inputRef.current;
+    inp.steer = 0; inp.gas = false; inp.brake = false; inp.fire = false;
+    inp.drift = false; inp.jump = false; inp.horn = false; inp.swap = false;
+    inp.joyId = -1; inp.joyX = 0; inp.joyY = 0; inp.keys.clear();
+  }
   function colorFor(idx: number): string {
     return CHARACTERS[(charOfRef.current[idx] ?? idx) % TOTAL].paint;
   }
@@ -3201,6 +3230,7 @@ export default function KartSmashRidge() {
       .sort((a, b) => b.kills - a.kills || b.dmg - a.dmg || a.deaths - b.deaths || a.idx - b.idx); /* tiebreak: KO > damage > fewest deaths */
   }
   function finishRace(view: ViewKart[], boardOverride?: BoardRow[]) {
+    resetInput();
     const epoch = raceEpochRef.current;
     if (epoch && finishedEpochRef.current === epoch) return; /* over + state fallback + watchdog may all fire — finish once */
     finishedEpochRef.current = epoch;
@@ -3300,7 +3330,7 @@ export default function KartSmashRidge() {
     bumpStats({ matches: 1, missions_total: missionsRef.current.length });
     coachRef.current = { step: -2, since: 0, ammo: 0, steered: false, fired: false }; setCoach(-1); setGiftArrow(null);
     for (const set of Object.values(pointerRef.current)) set.clear();
-    Object.assign(inputRef.current, { steer: 0, gas: false, brake: false, fire: false, drift: false, jump: false, horn: false });
+    resetInput();
     lastCountRef.current = 9;
     if (!asGuest) simRef.current = createSim(roster, diffRef.current, duration, mapRef.current);
     else simRef.current = null;
@@ -3592,6 +3622,7 @@ export default function KartSmashRidge() {
     }, 800);
   }
   function leaveToMenu(msg = "", quit = false) {
+    resetInput();
     if (quit && screenRef.current === "play") bumpStats({ quit: 1 });
     dailyRunRef.current = null;
     if (reconnectRef.current.timer) clearTimeout(reconnectRef.current.timer);
@@ -3606,7 +3637,8 @@ export default function KartSmashRidge() {
     startedRef.current = false; simRef.current = null;
     setRole("offline"); roleRef.current = "offline";
     setPaused(false); setStatus(msg); setScreen("menu");
-    try { (window.screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.(); } catch {}
+    /* landscape lock poori Kart session rahega — unlock sirf EXIT/unmount par,
+       warna menu aate hi portrait flip phir tap par landscape flip hota tha */
     audio().engine(false, 0, false); /* menu music keeps playing */
   }
   function sanitizeBoard(raw: unknown): BoardRow[] {
@@ -3888,8 +3920,12 @@ export default function KartSmashRidge() {
     checkPortrait();
     window.addEventListener("resize", checkPortrait);
     window.addEventListener("orientationchange", checkPortrait);
-    const firstTap = (e: PointerEvent) => { audio().ensure(); if ((e.target as HTMLElement | null)?.closest?.("input,textarea,select")) return; if (Math.min(window.innerWidth, window.innerHeight) <= 1200 && !(document.fullscreenElement && window.innerWidth > window.innerHeight)) goLandscape(); };
+    const firstTap = (e: PointerEvent) => { audio().ensure(); if ((e.target as HTMLElement | null)?.closest?.("input,textarea,select,[data-kart-exit]")) return; if (Math.min(window.innerWidth, window.innerHeight) <= 1200 && !(document.fullscreenElement && window.innerWidth > window.innerHeight)) goLandscape(); };
     window.addEventListener("pointerdown", firstTap);
+    const onBlurReset = () => resetInput();
+    const onVisReset = () => { if (document.hidden) resetInput(); };
+    window.addEventListener("blur", onBlurReset);
+    document.addEventListener("visibilitychange", onVisReset);
     bootTimerRef.current = setTimeout(() => setBooting(false), 1400);
     const hardBoot = setTimeout(() => setBooting(false), 3500); /* scene slow/fail ho to bhi home reachable */
     try {
@@ -3999,10 +4035,10 @@ export default function KartSmashRidge() {
                mein, 0.5s tak catch-up, max 30 steps/frame — usse zyada backlog
                gira do taaki spiral-of-death na ho, par 10-20fps par race
                real-time chalti rahe (pehle 0.12s cap se ghadi peeche reh jaati thi) */
-            physAcc = Math.min(physAcc + Math.min(rawDt, 0.5) * (performance.now() < slowRef.current ? 0.35 : 1), 0.5);
+            physAcc = Math.min(physAcc + Math.min(rawDt, 0.125) * (performance.now() < slowRef.current ? 0.35 : 1), 0.125);
             let physSteps = 0;
-            while (physAcc >= 1 / 60 && physSteps < 30) { stepSim(sim, 1 / 60); physAcc -= 1 / 60; physSteps++; }
-            if (physSteps >= 30) physAcc = 0;
+            while (physAcc >= 1 / 60 && physSteps < 8) { stepSim(sim, 1 / 60); physAcc -= 1 / 60; physSteps++; }
+            if (physSteps >= 8) physAcc = 0;
             if (sim.events.length) {
               const evs = sim.events.splice(0, sim.events.length);
               processEvents(evs);
@@ -4139,7 +4175,7 @@ export default function KartSmashRidge() {
           myAmmo: sim ? sim.karts[myIdxRef.current].ammo : 0, myReserve: sim ? sim.karts[myIdxRef.current].reserve : "none", myReserveAmmo: sim ? sim.karts[myIdxRef.current].reserveAmmo : 0,
           pickups: sim ? sim.pickups.map((p) => ({ x: Math.round(p.x), z: Math.round(p.z), y: Math.round(p.y), lvl: p.lvl, kind: p.kind, active: p.active })) : [],
           octo: sim ? Math.round(Math.max(0, sim.karts[myIdxRef.current]?.octoT ?? 0) * 10) / 10 : 0, beast: sim ? Math.round(Math.max(0, sim.karts[myIdxRef.current]?.beastT ?? 0) * 10) / 10 : 0,
-          fps: Math.round(fpsRef.current), ping: pingRef.current,
+          fps: Math.round(fpsRef.current), ping: pingRef.current, cam: sceneRef.current ? { heading: Math.round(sceneRef.current.camHeading * 57.3), x: Math.round(sceneRef.current.camPos.x), y: Math.round(sceneRef.current.camPos.y), z: Math.round(sceneRef.current.camPos.z), pull: Math.round(sceneRef.current.camPull * 100) / 100 } : null,
           drawCalls: sceneRef.current?.renderer.info.render.calls ?? 0,
           meshCount: (() => { let n = 0, tri = 0; sceneRef.current?.scene.traverse((o) => { let v = true, q: typeof o | null = o; while (q) { if (!q.visible) { v = false; break; } q = q.parent; } if (v && (o as { isMesh?: boolean }).isMesh) { n++; const g = (o as unknown as { geometry: { index: { count: number } | null; attributes: { position: { count: number } } } }).geometry; tri += Math.round((g.index ? g.index.count : g.attributes.position.count) / 3); } }); return { n, tri }; })(),
           triangles: sceneRef.current?.renderer.info.render.triangles ?? 0, calls: sceneRef.current?.renderer.info.render.calls ?? 0,
@@ -4181,6 +4217,8 @@ export default function KartSmashRidge() {
       window.removeEventListener("resize", checkPortrait);
       window.removeEventListener("orientationchange", checkPortrait);
       window.removeEventListener("pointerdown", firstTap);
+      window.removeEventListener("blur", onBlurReset);
+      document.removeEventListener("visibilitychange", onVisReset);
       if (bootTimerRef.current) clearTimeout(bootTimerRef.current);
       try { (window.screen.orientation as ScreenOrientation & { unlock?: () => void }).unlock?.(); } catch {}
       try { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); } catch {}
@@ -4501,7 +4539,7 @@ export default function KartSmashRidge() {
             )}
           </div>
           <div className="ks-hud-right"><div className="ks-hud-icons">
-            <button className="ks-sqbtn" aria-label={muted ? "Music on" : "Music off"} onClick={toggleMute}>{muted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button><button className="ks-sqbtn" aria-label="Pause" onClick={() => { audio().click(); if (role === "offline") setPaused(true); else setToast({ text: "Online match can't be paused", color: "#FDE047", key: Date.now() }); }}><Settings size={18} /></button>
+            <button className="ks-sqbtn" aria-label={muted ? "Music on" : "Music off"} onClick={toggleMute}>{muted ? <VolumeX size={18} /> : <Volume2 size={18} />}</button><button className="ks-sqbtn" aria-label="Pause" onClick={() => { audio().click(); if (role === "offline") { resetInput(); setPaused(true); } else setToast({ text: "Online match can't be paused", color: "#FDE047", key: Date.now() }); }}><Settings size={18} /></button>
           </div>{role !== "offline" && <div className="ks-fps"><span style={{color: pingQuality(ping).color}}>PING: {ping ? `${ping}ms ${pingQuality(ping).label}` : "…"}{ping>180?" LAG":""}</span></div>}</div>
         </div>
       ) : screen === "menu" ? null : (
@@ -4566,8 +4604,8 @@ export default function KartSmashRidge() {
         <>
           <button className={`ks-steer-btn ks-steer-l ${coach === 0 ? "ks-coach-pulse" : ""}`} aria-label="Steer left" {...steerBtn(-1)}><ChevronLeft strokeWidth={4.5} /></button>
           <button className={`ks-steer-btn ks-steer-r ${coach === 0 ? "ks-coach-pulse" : ""}`} aria-label="Steer right" {...steerBtn(1)}><ChevronRight strokeWidth={4.5} /></button>
-          <button className="ks-pedal ks-pedal-l" aria-label="Brake reverse" {...brakeBtn}></button>
-          <button className="ks-pedal ks-pedal-r" aria-label="Gas accelerate" {...gasBtn}></button>
+          <button className="ks-pedal ks-pedal-l" aria-label="Brake reverse" {...brakeBtn}><b>BRAKE</b></button>
+          <button className="ks-pedal ks-pedal-r" aria-label="Gas accelerate" {...gasBtn}><b>GAS</b></button>
           <button type="button" className="ks-drift-btn" aria-label="Drift" {...holdBtn("drift")}><Wind size={22} strokeWidth={2.6} /><small>DRIFT</small></button>
           <button type="button" className="ks-jump-btn" aria-label="Jump" {...holdBtn("jump")}><ArrowBigUp size={24} strokeWidth={2.6} /><small>JUMP</small></button>
           <div className="ks-weapon-wrap">
@@ -4608,7 +4646,7 @@ export default function KartSmashRidge() {
           onCreate={createRoom} onJoin={() => { setJoinError(""); setShowJoin(true); audio().ensure(); audio().click(); }}
           onSelectMap={(next) => { setMapTheme(next as MapId); mapRef.current = next as MapId; sceneRef.current?.setMap(next as MapId); try { localStorage.setItem("playridge:kart-map", next); } catch {} audio().ensure(); audio().click(); }} onMapChange={() => { const next = mapTheme === "snow" ? "desert" : mapTheme === "desert" ? "candy" : "snow"; setMapTheme(next); mapRef.current = next; sceneRef.current?.setMap(next); try { localStorage.setItem("playridge:kart-map", next); } catch {} audio().ensure(); audio().click(); }}
           onGoogleSignIn={() => { setShowAuth(true); audio().ensure(); audio().click(); }}
-          soundOn={!muted} onToggleSound={toggleMute} onFirstTap={() => audio().ensure()} />
+          soundOn={!muted} onToggleSound={toggleMute} onFirstTap={() => audio().ensure()} onExit={exitToPlayRidge} />
       )}
 
       {/* sign in / sign up — local account, no OAuth credentials */}
@@ -7018,10 +7056,7 @@ const KS_CSS = `
 /* forced-landscape rotation: play + room only. Menu/auth/result stay natural
    portrait so name/code/chat input + keyboard work upright; focusing any
    field (room chat) also un-rotates until blur. */
-@media (orientation:portrait) and (max-width:920px){
-  .ks-root.ks-scr-menu,.ks-root.ks-scr-over{width:auto;height:auto;inset:0;transform:none}
-  .ks-root:has(input:focus),.ks-root:has(textarea:focus),.ks-root:has(select:focus){width:auto;height:auto;inset:0;transform:none}
-}
+/* poora Kart landscape: menu/result/input bhi rotated, portrait flip band */
 /* --- touch targets >=44 on phones/tablets (desktop untouched) --- */
 @media (max-width:1024px){
   .ks-root button,.ks-root a,.ks-root input,.ks-root select{min-height:44px}

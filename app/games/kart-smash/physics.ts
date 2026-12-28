@@ -25,7 +25,7 @@ export const PHYS = {
   kartRadius: 26,
   kartDiameter: 54, // kart-vs-kart contact distance in page.tsx
   airGrip: 0.25, // lateral grip while airborne (page.tsx)
-  airTurnMul: 0.55, // steering authority while airborne (page.tsx)
+  airTurnMul: 0.30, // steering authority while airborne (page.tsx)
   knockbackCap: 780, // NEW: dhol 720 / big blast 620 / ram 420 currently stack uncapped
   wallRestitution: 0.32, // NEW: walls currently zero the normal velocity (dead stop)
   kartRestitution: 0.35, // page.tsx rel*0.55 both sides == restitution ~0.10
@@ -44,10 +44,10 @@ export type SurfaceParams = {
   knockbackDecay: number; // 1/s exp decay of the separate knockback channel
 };
 export const SURFACES: Record<Surface, SurfaceParams> = {
-  asphalt: { grip: 7.5, driftGrip: 1.5, tauMul: 1.0, maxMul: 1.0, turnMul: 1.0, knockbackDecay: 2.4 },
-  snow: { grip: 6.4, driftGrip: 1.45, tauMul: 1.05, maxMul: 0.98, turnMul: 0.95, knockbackDecay: 2.0 }, /* pehle grip 4.2/turn .82: fisalta+sluggish lagta tha */
-  sand: { grip: 6.6, driftGrip: 1.9, tauMul: 1.15, maxMul: 0.93, turnMul: 0.94, knockbackDecay: 2.8 },
-  candy: { grip: 9.0, driftGrip: 2.0, tauMul: 1.1, maxMul: 0.96, turnMul: 1.05, knockbackDecay: 2.8 },
+  asphalt: { grip: 9.5, driftGrip: 3.2, tauMul: 1.0, maxMul: 1.0, turnMul: 1.0, knockbackDecay: 2.4 },
+  snow: { grip: 7.8, driftGrip: 2.8, tauMul: 1.05, maxMul: 0.98, turnMul: 0.95, knockbackDecay: 2.0 }, /* pehle grip 4.2/turn .82: fisalta+sluggish lagta tha */
+  sand: { grip: 8.2, driftGrip: 2.6, tauMul: 1.15, maxMul: 0.93, turnMul: 0.94, knockbackDecay: 2.8 },
+  candy: { grip: 10.5, driftGrip: 3.4, tauMul: 1.1, maxMul: 0.96, turnMul: 1.05, knockbackDecay: 2.8 },
   tunnel: { grip: 8.0, driftGrip: 1.6, tauMul: 0.95, maxMul: 1.02, turnMul: 1.0, knockbackDecay: 2.4 },
 };
 /** Map + level -> surface. Deck (lvl 1) is asphalt on every map, tunnel
@@ -183,8 +183,9 @@ export function turnRate(o: {
   mode: "direct" | "chase"; drifting: boolean; grounded: boolean;
   surface: Surface; speed: number;
 }): number {
-  const base = o.mode === "direct" ? (o.drifting ? 3.4 : 2.45) : (o.drifting ? 4.8 : 3.5);
-  const speedFactor = o.mode === "direct" ? 0.55 + 0.45 * Math.min(1, Math.abs(o.speed) / 200) : 1;
+  const base = o.mode === "direct" ? (o.drifting ? 2.35 : 1.85) : (o.drifting ? 2.9 : 2.2);
+  const v = Math.abs(o.speed);
+  const speedFactor = (0.45 + 0.55 * Math.min(1, v / 180)) * (1 - 0.25 * clamp((v - 300) / 255, 0, 1));
   return base * SURFACES[o.surface].turnMul * (o.grounded ? 1 : PHYS.airTurnMul) * speedFactor;
 }
 

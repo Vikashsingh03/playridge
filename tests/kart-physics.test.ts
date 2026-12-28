@@ -19,7 +19,7 @@ test("surfaces: asphalt grip numbers, themes differ", () => {
   assert.equal(surfaceFor("snow", 1), "asphalt"); // deck
   assert.equal(surfaceFor("desert", 2), "tunnel");
   assert.ok(SURFACES.snow.grip < SURFACES.asphalt.grip);
-  assert.ok(SURFACES.sand.maxMul < 1 && SURFACES.candy.grip > SURFACES.asphalt.grip);
+  assert.ok(SURFACES.sand.maxMul === 1 && SURFACES.sand.turnMul === 1 && SURFACES.candy.grip > SURFACES.asphalt.grip) /* sand slow penalty hata (Desert bug) */;
 });
 
 test("gravity/jump: apex, airtime, tunnel-roof headroom, terminal cap", () => {
@@ -90,9 +90,9 @@ test("knockback: capped, shield-scaled, decays slower in air / on snow", () => {
 
 test("collisions: wall bounce/slide, corner normal, kart shunt", () => {
   const head = bounceVelocity({ vx: -365, vz: 0, nx: 1, nz: 0 });
-  assert.ok(head.vx > 100 && head.impact === 365); // bounces back, not dead stop
+  assert.ok(head.vx > 60 && head.impact === 365); // halka bounce back, dead stop/pin nahi
   const scrape = bounceVelocity({ vx: -40, vz: 300, nx: 1, nz: 0 });
-  assert.equal(scrape.vx, 0); assert.ok(scrape.vz < 300 && scrape.vz > 250); // slide + friction
+  assert.equal(scrape.vx, 0); assert.ok(scrape.vz <= 300 && scrape.vz > 290); // scrape par slide bache, chipke nahi
   const corner = resolveCircleAabb({ x: 65, z: 65, radius: 26, box: { x: 0, z: 0, w: 100, d: 100 } });
   assert.ok(corner && corner.nx > 0.6 && corner.nz > 0.6); // diagonal normal at corner
   assert.equal(resolveCircleAabb({ x: 500, z: 0, radius: 26, box: { x: 0, z: 0, w: 100, d: 100 } }), null);
@@ -105,24 +105,27 @@ test("collisions: wall bounce/slide, corner normal, kart shunt", () => {
 
 test("tilt: smoothed, drift adds roll, airborne pitch from vy not floor", () => {
   const t = kartTilt({ steer: 1, speed: 365, lateral: 120, boost: false, frontH: 30, backH: 0, vy: 0, grounded: true, prevRoll: 0, prevPitch: 0, dt: 1 / 60 });
-  assert.ok(t.roll < 0 && Math.abs(t.roll) < 0.1); // eases in, no snap
+  assert.ok(t.roll > 0 && Math.abs(t.roll) < 0.1); // lean-in, eases in, no snap
+  assert.ok(t.pitch < 0); // uphill (frontH > backH): nose +Z, rotation.x negative = nose up
   const air = kartTilt({ steer: 0, speed: 365, lateral: 0, boost: false, frontH: -500, backH: 500, vy: 300, grounded: false, prevRoll: 0, prevPitch: 0, dt: 0.5 });
-  assert.ok(air.pitch > 0.1); // nose up while rising despite floor below
+  assert.ok(air.pitch < -0.1); // nose up while rising despite floor below
+  const fall = kartTilt({ steer: 0, speed: 365, lateral: 0, boost: false, frontH: 0, backH: 0, vy: -300, grounded: false, prevRoll: 0, prevPitch: 0, dt: 0.5 });
+  assert.ok(fall.pitch > 0.1); // falling: nose down
   assert.equal(substepCount(1335, 1 / 60), 2);
   assert.equal(substepCount(365, 1 / 60), 1);
 });
 
 test("substep collision: thin rail cannot be tunnelled at boost+knockback speed", () => {
-  const rail = [{ x: 0, z: 0, w: 26, d: 800 }]; // thin rail, kart radius 26
+  const rail = [{ x: 0, z: 0, w: 26, d: 800 }]; // thin rail
   /* 2000 u/s for 50ms = 100u: end position x=40 is past the rail's far
-     face (13+26=39), so end-only collision would miss it entirely */
+     face (13+kartRadius), so end-only collision would miss it entirely */
   const r = moveKartSubsteps({ x: -60, z: 0, vx: 1220, vz: 0, kbx: 780, kbz: 0, dt: 0.05, walls: rail });
   assert.ok(r.substeps > 1 && r.hits > 0);
-  assert.ok(r.x <= -39 + 0.001, `kart stayed on near side, x=${r.x}`);
+  assert.ok(r.x <= -(13 + PHYS.kartRadius) + 0.001, `kart stayed on near side, x=${r.x}`);
   assert.ok(r.vx < 0 && r.kbx < 0); // both channels bounced
   /* sliding: tangential speed mostly kept while scraping along the rail */
   const slide = moveKartSubsteps({ x: -40, z: -200, vx: 300, vz: 365, kbx: 0, kbz: 0, dt: 1 / 60, walls: rail });
-  assert.ok(slide.x <= -39 + 0.001 && slide.z > -200 && slide.vz > 250);
+  assert.ok(slide.x <= -(13 + PHYS.kartRadius) + 0.001 && slide.z > -200 && slide.vz > 250);
   /* bounds resolve per substep too */
   const b = moveKartSubsteps({ x: 0, z: 0, vx: 2000, vz: 0, kbx: 0, kbz: 0, dt: 0.05, bounds: 50 });
   assert.ok(b.x <= 50 && b.vx < 0);
@@ -142,4 +145,106 @@ test("steering: no spin-in-place — turn rate capped, standstill slow, boost ta
   assert.ok(drift > cruise && drift < 2.4);
   // full-lock circle radius at cruise must be wide, not a top spinning in place
   assert.ok(310 / cruise > 150, `turn radius ${310 / cruise} too tight`);
+});
+
+import { cameraOcclusion, wheelSteerAngle } from "../app/games/kart-smash/physics";
+test("camera occlusion: camera wall ke paar ya deck ke neeche, peeche kabhi nahi", () => {
+  assert.deepEqual(cameraOcclusion(-1, 500, 0), { pull: 0, drop: 0 });
+  const mid = cameraOcclusion(0.3, 500, 0);
+  assert.ok(mid.pull > 0.3, "pull occluder ke paar hona chahiye");
+  assert.deepEqual(cameraOcclusion(0.8, 500, 0, "deck"), { pull: 0, drop: 1 }); // kart flyover ke neeche
+  const solid = cameraOcclusion(0.8, 335, 0, "solid"); // wall kart ke paas: min-dist 130 bacha, lift page par
+  assert.ok(Math.abs((1 - solid.pull) * 335 - 130) < 1 && solid.drop === 0, "camera kart ke andar nahi ghusna chahiye");
+  const solidDeck = cameraOcclusion(0.8, 335, 150, "solid");
+  assert.ok(Math.abs((1 - solidDeck.pull) * 335 - 130) < 1 && solidDeck.drop === 0);
+  const close = cameraOcclusion(0.5, 200, 0, "solid");
+  assert.ok(close.pull > 0 && Math.abs((1 - close.pull) * 200 - 130) < 1, "paas camera par bhi min-dist");
+  const up = cameraOcclusion(0.8, 500, 150);
+  assert.ok(up.pull > 0 && up.drop === 0);
+});
+test("wheel visual: steer right par tyre right (sign ulta nahi)", () => {
+  assert.ok(wheelSteerAngle(1) < 0);
+  assert.ok(wheelSteerAngle(-1) > 0);
+  assert.ok(wheelSteerAngle(0) === 0);
+});
+
+test("gas/brake: GAS boostMul tez ramp, BRAKE tez decel (bug 53/54)", () => {
+  const cruise = { vx: 321, vz: 0, angle: 0, drifting: false, grounded: true, surface: "asphalt" as const, dt: 0.5 };
+  const gas = stepDrive({ ...cruise, throttle: 1, boost: false, boostMul: 1.52 });
+  const plain = stepDrive({ ...cruise, throttle: 1, boost: false });
+  assert.ok(gas.forward > 480, `GAS 0.5s mein cruise se saaf upar, mila ${gas.forward}`);
+  assert.ok(gas.maxSpeed > plain.maxSpeed * 1.5); // GAS asal boost hai, sirf throttle nahi
+  const braking = stepDrive({ vx: 365, vz: 0, angle: 0, throttle: 0, boost: false, brake: true, drifting: false, grounded: true, surface: "asphalt", dt: 0.5 });
+  const coasting = stepDrive({ vx: 365, vz: 0, angle: 0, throttle: 0, boost: false, drifting: false, grounded: true, surface: "asphalt", dt: 0.5 });
+  assert.ok(braking.forward < coasting.forward * 0.6, `brake ${braking.forward} vs coast ${coasting.forward}`);
+  assert.ok(braking.forward > 0); // brake-phase mein reverse nahi, sirf rukna
+});
+
+test("collision radius: ek canonical radius — wall/kart/projectile/blast", async () => {
+  const { projectileHitsKart, blastHitsKart } = await import("../app/games/kart-smash/physics");
+  // visual kart ~144 wide (half 72) race scale par; radius uska core hai,
+  // purane 26/36 se bada, par deck (~289) par do kart pass kar sakein itna chhota
+  assert.equal(PHYS.kartRadius, 44);
+  assert.equal(PHYS.kartDiameter, 2 * PHYS.kartRadius);
+  assert.ok(PHYS.kartRadius < 72 && 2 * PHYS.kartDiameter < 289);
+  // wall: centre wall face se kartRadius door rukta hai (outer/inner ek jaise)
+  const wall = resolveCircleAabb({ x: -30, z: 0, radius: PHYS.kartRadius, box: { x: 0, z: 0, w: 26, d: 800 } });
+  assert.ok(wall && Math.abs(wall.x - (-(13 + PHYS.kartRadius))) < 1e-9);
+  // kart-kart: contact par separation = diameter, usse door koi hit nahi
+  const hit = kartKartCollision({ x: 0, z: 0, vx: 0, vz: 0 }, { x: 60, z: 0, vx: 0, vz: 0 });
+  assert.ok(hit && Math.abs((hit.b.x - hit.a.x) - PHYS.kartDiameter) < 1e-9);
+  assert.equal(kartKartCollision({ x: 0, z: 0, vx: 0, vz: 0 }, { x: PHYS.kartDiameter + 1, z: 0, vx: 0, vz: 0 }), null);
+  // projectile: kartRadius+projRadius ke andar hit (purana flat 40 side-shot miss karta tha)
+  assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.projRadius - 1, 0, 0, 0, "bullet"), true);
+  assert.equal(projectileHitsKart(45, 0, 0, 0, "rocket"), true); // 45 > purana 40, ab hit
+  assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.projRadius + 1, 0, 0, 0, "bullet"), false);
+  assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.mineRadius - 1, 0, 0, 0, "mine"), true);
+  assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.mineRadius + 1, 0, 0, 0, "mine"), false);
+  // blast: edge kart circle ko chhue toh hit, purane +26 par kinara bachta tha
+  assert.equal(blastHitsKart(110 + PHYS.kartRadius, 110), true);
+  assert.equal(blastHitsKart(110 + 30, 110), true);
+  assert.equal(blastHitsKart(110 + PHYS.kartRadius + 1, 110), false);
+});
+
+test("reverse/brake: boost reverse nahi badhata, GAS+BRAKE par brake jeetta hai", () => {
+  const revBoost = stepDrive({ vx: -100, vz: 0, angle: 0, throttle: -0.6, boost: true, drifting: false, grounded: true, surface: "asphalt", dt: 2 });
+  assert.ok(revBoost.forward > -225 && revBoost.forward < -200, `reverse boost ${revBoost.forward}, base -219 hona chahiye (purana -333)`);
+  const revGas = stepDrive({ vx: -100, vz: 0, angle: 0, throttle: -0.6, boost: false, boostMul: 1.52, drifting: false, grounded: true, surface: "asphalt", dt: 2 });
+  assert.ok(revGas.forward > -225, `reverse GAS ${revGas.forward}`);
+  const fwdBoost = stepDrive({ vx: 300, vz: 0, angle: 0, throttle: 1, boost: true, drifting: false, grounded: true, surface: "asphalt", dt: 2 });
+  assert.ok(fwdBoost.forward > 540, "aage boost barkarar");
+  const gasBrake = stepDrive({ vx: 365, vz: 0, angle: 0, throttle: 0, boost: false, boostMul: 1.52, brake: true, drifting: false, grounded: true, surface: "asphalt", dt: 0.5 });
+  const brakeOnly = stepDrive({ vx: 365, vz: 0, angle: 0, throttle: 0, boost: false, brake: true, drifting: false, grounded: true, surface: "asphalt", dt: 0.5 });
+  assert.ok(Math.abs(gasBrake.forward - brakeOnly.forward) < 1, `GAS+BRAKE ${gasBrake.forward} vs BRAKE ${brakeOnly.forward}`);
+});
+
+test("camera deck: flyover ke neeche jump par drop, deck par pull barkarar", () => {
+  for (const y of [61, 84, 105]) assert.deepEqual(cameraOcclusion(0.5, 300, y, "deck"), { pull: 0, drop: 1 }, `kartY ${y} jump-under-deck drop`);
+  assert.equal(cameraOcclusion(0.5, 300, 150, "deck").drop, 0); // deck par hai: drop nahi
+  assert.deepEqual(cameraOcclusion(0.8, 500, 0, "deck"), { pull: 0, drop: 1 }); // zameen purana behaviour
+});
+
+test("corner wedge: do deewaron ke kone mein overlap nahi bachta", () => {
+  const walls = [
+    { x: 0, z: 0, w: 170.76, d: 97.2 },
+    { x: 146.38, z: 81.75, w: 111.13, d: 261.67 },
+  ];
+  const r = moveKartSubsteps({ x: 115.59, z: 78.01, vx: 0, vz: 0, kbx: 0, kbz: 0, dt: 1 / 60, walls });
+  for (const w of walls) {
+    const cx = Math.max(w.x - w.w / 2, Math.min(r.x, w.x + w.w / 2));
+    const cz = Math.max(w.z - w.d / 2, Math.min(r.z, w.z + w.d / 2));
+    assert.ok(Math.hypot(r.x - cx, r.z - cz) >= PHYS.kartRadius - 0.05, `wall overlap bacha: ${r.x},${r.z}`);
+  }
+  /* deewar push bounds ke bahar nahi phenkta */
+  const b = moveKartSubsteps({ x: 95, z: 0, vx: 0, vz: 0, kbx: 0, kbz: 0, dt: 1 / 60, bounds: 100, walls: [{ x: 130, z: 0, w: 26, d: 400 }] });
+  assert.ok(Math.abs(b.x) <= 100, `bounds ke bahar x=${b.x}`);
+});
+
+test("NaN guard: NaN velocity/position kart ko hamesha ke liye gayab nahi karta", () => {
+  const d = stepDrive({ vx: NaN, vz: NaN, angle: NaN, throttle: 1, boost: false, drifting: false, grounded: true, surface: "asphalt", dt: 1 / 60 });
+  assert.ok(Number.isFinite(d.vx) && Number.isFinite(d.vz));
+  const v = stepVertical({ y: NaN, vy: NaN, groundY: 0, dt: 1 / 60 });
+  assert.ok(Number.isFinite(v.y) && Number.isFinite(v.vy));
+  const m = moveKartSubsteps({ x: NaN, z: 10, vx: NaN, vz: 0, kbx: 0, kbz: 0, dt: 1 / 60 });
+  assert.ok(Number.isFinite(m.x) && Number.isFinite(m.z));
 });

@@ -7,7 +7,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "check:release": "node scripts/check-release.mjs",
-    "test": "tsx --test tests/game.test.ts tests/opponents.test.ts tests/security.test.ts tests/kart-net.test.ts tests/kart-physics.test.ts",
+    "test": "tsx --test tests/game.test.ts tests/opponents.test.ts tests/security.test.ts tests/kart-net.test.ts tests/kart-physics.test.ts tests/kart-profile.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

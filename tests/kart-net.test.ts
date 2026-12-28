@@ -4,6 +4,7 @@ import {
   normalizeRoomCode, brokerFromCode, sanitizeInput, sanitizeKartRow,
   sanitizeMembers, sanitizeRoster, assignCharacters, migrationRank,
   migrationDelayMs, shouldMigrate, interpAlpha, interpPos, pingQuality, streakToast,
+  respawnGraceBlocks, clearHeldInput,
 } from "../app/games/kart-smash/lib";
 
 test("room code: spaces/dashes/lowercase normalize, typos rejected", () => {
@@ -28,8 +29,15 @@ test("input clamp: axes unit circle, buttons strict booleans, no position fields
 
 test("state row clamp: hp/kills/ammo/pos bounded", () => {
   const r = sanitizeKartRow([99999, -99999, 9999, 99999, 500, 1, 500, -3, 99, 500, 999, 99, 99999, 1e9, 99, 500], 1600);
-  assert.deepEqual(r, [1800, -1800, 600, 4000, 100, 1, 99, 0, 4, 99, 31, 5, 2000, 99999, 4, 99]);
-  assert.equal(sanitizeKartRow("junk", 1600).length, 16);
+  assert.deepEqual(r, [1800, -1800, 600, 4000, 100, 1, 99, 0, 4, 4, 63, 5, 2000, 99999, 4, 0, 0]);
+  // respawn tenths (index 16) survives, clamped 0..100
+  assert.equal(sanitizeKartRow([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 25], 1600)[16], 25);
+  assert.equal(sanitizeKartRow([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 9999], 1600)[16], 100);
+  assert.equal(sanitizeKartRow("junk", 1600).length, 17);
+  // beast flag is bit 32: it must survive the clamp (0..63), alone and combined
+  assert.equal(sanitizeKartRow([0, 0, 0, 0, 100, 1, 0, 0, 0, 0, 32, -1, 0, 0, 0, 0], 1600)[10], 32);
+  assert.equal(sanitizeKartRow([0, 0, 0, 0, 100, 1, 0, 0, 0, 0, 63, -1, 0, 0, 0, 0], 1600)[10], 63);
+  assert.equal(sanitizeKartRow([0, 0, 0, 0, 100, 1, 0, 0, 0, 0, -5, -1, 0, 0, 0, 0], 1600)[10], 0);
 });
 
 test("members/roster sanitize: dedupe, cap, char range, name trim", () => {
@@ -208,4 +216,173 @@ test("rate limit: bucket map capped against fake-id flood", async () => {
   assert.ok(rl.size <= 16);
   rl.clear();
   assert.equal(rl.size, 0);
+});
+
+test("beast event allowlisted, event y copied + clamped", async () => {
+  const { sanitizeEvents } = await import("../app/games/kart-smash/lib");
+  const evs = sanitizeEvents([
+    { k: "beast", x: 10, z: 20, a: 2 },
+    { k: "rocket", x: 0, z: 0, y: 184, a: 1 }, // flyover muzzle height survives
+    { k: "dhol", x: 0, z: 0, y: -135, r: 240, a: 0 }, // tunnel level survives
+    { k: "mg", x: 0, z: 0, y: 99999, a: 0 },
+    { k: "boom", x: 0, z: 0, y: "high" },
+  ], 6, 1600);
+  assert.deepEqual(evs.map((e) => e.k), ["beast", "rocket", "dhol", "mg", "boom"]);
+  assert.equal(evs[1].y, 184);
+  assert.equal(evs[2].y, -135);
+  assert.equal(evs[3].y, 600); // clamped like a kart row's y
+  assert.equal(evs[4].y, undefined);
+});
+
+test("diff sanitize: only the four real difficulties pass", async () => {
+  const { sanitizeDifficulty } = await import("../app/games/kart-smash/lib");
+  assert.equal(sanitizeDifficulty("Hard"), "Hard");
+  assert.equal(sanitizeDifficulty("Extreme", "Easy"), "Extreme");
+  assert.equal(sanitizeDifficulty("Impossible"), "Medium");
+  assert.equal(sanitizeDifficulty("hard"), "Medium"); // case-sensitive, no cast-through
+  assert.equal(sanitizeDifficulty(undefined, "Easy"), "Easy"); // keep current on missing
+  assert.equal(sanitizeDifficulty(null, "bogus" as never), "Medium"); // bad fallback too
+  assert.equal(sanitizeDifficulty(3), "Medium");
+});
+
+test("forged leave: sender must be the leaver", async () => {
+  const { acceptLeave } = await import("../app/games/kart-smash/lib");
+  assert.equal(acceptLeave({ from: "g1", id: "g1", myId: "me" }), true);
+  assert.equal(acceptLeave({ from: "g1", id: "host", myId: "me" }), false); // forge host leave -> migration
+  assert.equal(acceptLeave({ from: "g1", id: "g2", myId: "me" }), false); // kick another guest
+  assert.equal(acceptLeave({ from: undefined, id: "host", myId: "me" }), false); // old one-field form
+  assert.equal(acceptLeave({ from: "me", id: "me", myId: "me" }), false); // own echo
+  assert.equal(acceptLeave({ from: 7, id: 7, myId: "me" }), false);
+  assert.equal(acceptLeave({ from: "", id: "", myId: "me" }), false);
+});
+
+test("welcome hijack guard: known host / member+newer epoch only", async () => {
+  const { acceptWelcome } = await import("../app/games/kart-smash/lib");
+  const base = {
+    myId: "me", hostId: "host", knownMemberIds: ["host", "me", "g2"],
+    currentEpoch: 1000, nowMs: 1000,
+  };
+  // known host resync/rejoin welcome
+  assert.equal(acceptWelcome({ ...base, from: "host", welcomeMemberIds: ["host", "me"], epoch: 1000 }), true);
+  // stranger hijack mid-race: fake roster/epoch/board
+  assert.equal(acceptWelcome({ ...base, from: "evil", welcomeMemberIds: ["evil", "me"], epoch: 1001 }), false);
+  // fellow guest hijack without a newer epoch
+  assert.equal(acceptWelcome({ ...base, from: "g2", welcomeMemberIds: ["g2", "me"], epoch: 1000 }), false);
+  // missed hostchange: existing member + strictly newer epoch resyncs us
+  assert.equal(acceptWelcome({ ...base, from: "g2", welcomeMemberIds: ["g2", "me"], epoch: 1001 }), true);
+  // ...but not with a poisoned far-future epoch
+  assert.equal(acceptWelcome({ ...base, from: "g2", welcomeMemberIds: ["g2", "me"], epoch: 9e15 }), false);
+  // payload must name sender as host slot and include me
+  assert.equal(acceptWelcome({ ...base, from: "host", welcomeMemberIds: ["me", "host"], epoch: 1000 }), false);
+  assert.equal(acceptWelcome({ ...base, from: "host", welcomeMemberIds: ["host", "g2"], epoch: 1000 }), false);
+  // first contact (host not learned yet) is how joining works
+  assert.equal(acceptWelcome({ ...base, hostId: "", knownMemberIds: [], from: "host", welcomeMemberIds: ["host", "me"], epoch: undefined }), true);
+  assert.equal(acceptWelcome({ ...base, hostId: "", knownMemberIds: [], from: "me", welcomeMemberIds: ["me"], epoch: undefined }), false);
+});
+
+test("guest input expiry: 500ms without an accepted input is stale", async () => {
+  const { isGuestInputStale, GUEST_INPUT_EXPIRY_MS } = await import("../app/games/kart-smash/lib");
+  assert.equal(GUEST_INPUT_EXPIRY_MS, 500);
+  assert.equal(isGuestInputStale(1000, 1000), false);
+  assert.equal(isGuestInputStale(1000, 1500), false); // exactly at the bound: still live
+  assert.equal(isGuestInputStale(1000, 1501), true);
+  assert.equal(isGuestInputStale(0, 1000), true); // never sent anything
+  assert.equal(isGuestInputStale(2000, 1000), false); // clock skew never expires early
+});
+
+test("reward farm guard: one paid reward per code+epoch", async () => {
+  const { rewardedRaceId, parseRewardedRaces, markRewardedRace } =
+    await import("../app/games/kart-smash/lib");
+  assert.equal(rewardedRaceId("1ABCD2", 12345), "1ABCD2:12345");
+  assert.equal(rewardedRaceId("", 12345), "offline:12345");
+  assert.equal(rewardedRaceId("1ABCD2", 0), ""); // no epoch, no id
+  assert.deepEqual(parseRewardedRaces(null), []);
+  assert.deepEqual(parseRewardedRaces("junk"), []);
+  assert.deepEqual(parseRewardedRaces('["a:1", 7, "", "b:2"]'), ["a:1", "b:2"]);
+  const once = markRewardedRace([], "1ABCD2:12345");
+  assert.deepEqual(markRewardedRace(once, "1ABCD2:12345"), once); // rejoin same race: no second entry
+  assert.deepEqual(markRewardedRace(once, "1ABCD2:99999"), ["1ABCD2:12345", "1ABCD2:99999"]); // rematch pays
+  const many = Array.from({ length: 25 }, (_, i) => `c:${i}`);
+  assert.equal(markRewardedRace(many, "c:new").length, 20); // capped, oldest dropped
+});
+
+test("broker fallback: same code, deterministic order, guest search rotation", async () => {
+  const { brokerOrder, brokerOffsetFor } = await import("../app/games/kart-smash/lib");
+  // primary from code digit, then rotation — every peer derives the same list
+  assert.deepEqual(brokerOrder(0, 3, 0), [0, 1, 2]);
+  assert.deepEqual(brokerOrder(1, 3, 0), [1, 2, 0]);
+  assert.deepEqual(brokerOrder(2, 3, 0), [2, 0, 1]);
+  // guest with an old code advances offset to search the next broker
+  assert.deepEqual(brokerOrder(0, 3, 1), [1, 2, 0]);
+  assert.deepEqual(brokerOrder(0, 3, 3), [0, 1, 2]); // full cycle wraps
+  // last-good broker becomes first on reconnect
+  assert.equal(brokerOffsetFor(0, 2, 3), 2);
+  assert.deepEqual(brokerOrder(0, 3, brokerOffsetFor(0, 2, 3)), [2, 0, 1]);
+  assert.equal(brokerOffsetFor(2, 0, 3), 1);
+  assert.deepEqual(brokerOrder(0, 0, 0), []);
+});
+
+test("level badge data: levelFromXp curve + member/roster/board sanitize", async () => {
+  const { levelFromXp, sanitizeLevel, sanitizeMembers, sanitizeRoster, sanitizeBoardRows } =
+    await import("../app/games/kart-smash/lib");
+  assert.equal(levelFromXp(0), 1);
+  assert.equal(levelFromXp(99), 1);
+  assert.equal(levelFromXp(100), 2);
+  assert.equal(levelFromXp(10000), 11);
+  assert.equal(levelFromXp("junk"), 1);
+  assert.equal(sanitizeLevel(7), 7);
+  assert.equal(sanitizeLevel(0), undefined);
+  assert.equal(sanitizeLevel(100000), undefined);
+  assert.equal(sanitizeLevel(2.5), undefined);
+  const m = sanitizeMembers([{ id: "a", name: "A", char: 1, level: 12 }, { id: "b", name: "B", level: 99999 }], 6);
+  assert.equal(m[0].level, 12);
+  assert.equal(m[1].level, undefined);
+  const r = sanitizeRoster([{ id: "x", name: "X", bot: false, char: 0, level: 5 }], 6);
+  assert.equal(r[0].level, 5);
+  const b = sanitizeBoardRows([{ idx: 1, name: "Y", level: 9 }], 6, () => "P", () => "#123456");
+  assert.equal(b[0].level, 9);
+});
+
+test("respawn grace: bot AND human attacker blocked, self-damage still lands", () => {
+  // victim idx 2, grace chal raha hai (respawn par 4s, rescue par 1.5s)
+  assert.equal(respawnGraceBlocks(4, 2, 0), true); // bot attacker
+  assert.equal(respawnGraceBlocks(4, 2, 5), true); // human attacker (online spawn-camp)
+  assert.equal(respawnGraceBlocks(0.01, 2, 5), true); // grace khatam hone se pehle tak
+  assert.equal(respawnGraceBlocks(4, 2, 2), false); // apni mine/blast = self-damage lagega
+  assert.equal(respawnGraceBlocks(0, 2, 0), false); // grace khatam: bot maar sakta hai
+  assert.equal(respawnGraceBlocks(0, 2, 5), false); // grace khatam: human maar sakta hai
+  assert.equal(respawnGraceBlocks(-1, 2, 5), false);
+});
+
+test("death held-input reset: clearHeldInput zeroes every control in place", () => {
+  const inp = { mx: 0.7, my: -0.7, steer: 1, gas: true, brake: true, fire: true, drift: true, jump: true, horn: true, swap: true };
+  const out = clearHeldInput(inp);
+  assert.equal(out, inp); // pooled object: wahi reference
+  assert.deepEqual(inp, { mx: 0, my: 0, steer: 0, gas: false, brake: false, fire: false, drift: false, jump: false, horn: false, swap: false });
+  // respawn ke baad fresh press normal chale: clear ke baad set karna kaam kare
+  inp.steer = -1; inp.gas = true;
+  assert.equal(inp.steer, -1);
+  assert.equal(inp.gas, true);
+});
+
+test("gift rows: index 32+ guest tak pahunche, cap/clamp/allowlist sahi", async () => {
+  const { sanitizePickupRows, MAX_PICKUP_ROWS } = await import("../app/games/kart-smash/lib");
+  assert.equal(MAX_PICKUP_ROWS, 64); // render pool 64, sim gift cap 60
+  // host 60 gift bhejta hai: purana 32-clamp index 32..59 gayab kar deta tha
+  const host = Array.from({ length: 60 }, (_, i) => [i * 10 - 300, 100 - i, i % 9, i % 3 === 0 ? 150 : 0]);
+  host[32] = [320, -320, 8, 150]; host[59] = [-590, 590, 6, -135];
+  const guest = sanitizePickupRows(host, 1360, 9);
+  assert.equal(guest.length, 60);
+  assert.deepEqual(guest[32], [320, -320, 8, 150]); // 33rd gift sync hota hai
+  assert.deepEqual(guest[59], [-590, 590, 6, -135]); // aakhri gift bhi
+  assert.equal(guest.filter((r) => r[2] >= 0).length, 60);
+  // inactive gift (-1) index ke saath bacha rehta hai (migration restore)
+  const mixed = sanitizePickupRows([[0, 0, -1, 0], "junk", [99999, -99999, 99, 99999], [10, 20, 2.5, -99999]], 1360, 9);
+  assert.deepEqual(mixed[0], [0, 0, -1, 0]);
+  assert.deepEqual(mixed[1], [0, 0, -1, 0]); // junk row: index preserve, inactive
+  assert.deepEqual(mixed[2], [1560, -1560, -1, 600]); // coords/y clamp, kind allowlist bahar = inactive
+  assert.deepEqual(mixed[3], [10, 20, -1, -400]); // fractional kind bhi inactive
+  // rogue host flood: cap 64 se aage nahi
+  assert.equal(sanitizePickupRows(Array(500).fill([0, 0, 0, 0]), 1360, 9).length, 64);
+  assert.deepEqual(sanitizePickupRows("junk", 1360, 9), []);
 });

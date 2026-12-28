@@ -1,7 +1,7 @@
 /* Kart Smash Ridge — pure kart physics helpers (no React, no THREE, no DOM).
    Extracted/designed against page.tsx stepSim scale so integration is a
    drop-in value swap, not a rebalance:
-     world 3200, kart radius 26, maxSpeed 365 (boost x1.52 = 555),
+     world 2720, kart collision radius 44 (PHYS.kartRadius), maxSpeed 365 (boost x1.52 = 555),
      gravity 1180, jump vy 445, ramp 520 long rising 150 (~16 deg),
      deck y=+150, tunnel y=-135, fixed 60 Hz sim.
    "asphalt" below reproduces today's exact numbers (grip 7.5, drift grip
@@ -22,12 +22,23 @@ export const PHYS = {
   maxSpeed: 365,
   boostMul: 1.52,
   octoMul: 1.12,
-  kartRadius: 26,
-  kartDiameter: 54, // kart-vs-kart contact distance in page.tsx
+  /* Ek hi canonical collision radius — wall, kart-kart, projectile,
+     blast, pickup sab isi se bante hain (pehle 26/36/40/80 alag-alag the:
+     outer wall par kart andar ghusta, goli visual se takra kar bhi miss).
+     Visual kart race scale 1.08 par ~144 chauda x ~211 lamba hai
+     (half 72 x 105, racers.ts bounding box se naapa), par deck/tunnel
+     sirf ~289/306 chaudi hai — poora visual radius rakha toh do kart
+     deck par pass hi nahi kar payenge. 44 = body-shell/side-pod core
+     (~61% visual half-width): tyre/wing forgiving overlap, par nose/
+     side ab deewar ke andar gayab nahi hota. */
+  kartRadius: 44,
+  kartDiameter: 88, // = 2 * kartRadius, kart-vs-kart contact distance
+  projRadius: 6, // bullet/rocket body radius; hit = kartRadius + ye
+  mineRadius: 18, // lobbed bomb body; trigger = kartRadius + ye
   airGrip: 0.25, // lateral grip while airborne (page.tsx)
   airTurnMul: 0.30, // steering authority while airborne (page.tsx)
   knockbackCap: 780, // NEW: dhol 720 / big blast 620 / ram 420 currently stack uncapped
-  wallRestitution: 0.32, // NEW: walls currently zero the normal velocity (dead stop)
+  wallRestitution: 0.2, // NEW: walls currently zero the normal velocity (dead stop)
   kartRestitution: 0.35, // page.tsx rel*0.55 both sides == restitution ~0.10
 } as const;
 
@@ -46,7 +57,7 @@ export type SurfaceParams = {
 export const SURFACES: Record<Surface, SurfaceParams> = {
   asphalt: { grip: 9.5, driftGrip: 3.2, tauMul: 1.0, maxMul: 1.0, turnMul: 1.0, knockbackDecay: 2.4 },
   snow: { grip: 7.8, driftGrip: 2.8, tauMul: 1.05, maxMul: 0.98, turnMul: 0.95, knockbackDecay: 2.0 }, /* pehle grip 4.2/turn .82: fisalta+sluggish lagta tha */
-  sand: { grip: 8.2, driftGrip: 2.6, tauMul: 1.15, maxMul: 0.93, turnMul: 0.94, knockbackDecay: 2.8 },
+  sand: { grip: 8.6, driftGrip: 3.0, tauMul: 1, maxMul: 1, turnMul: 1, knockbackDecay: 2.8 } /* sand slow penalty hata: desert me gaadi dheemi nahi */,
   candy: { grip: 10.5, driftGrip: 3.4, tauMul: 1.1, maxMul: 0.96, turnMul: 1.05, knockbackDecay: 2.8 },
   tunnel: { grip: 8.0, driftGrip: 1.6, tauMul: 0.95, maxMul: 1.02, turnMul: 1.0, knockbackDecay: 2.4 },
 };
@@ -69,7 +80,8 @@ export function stepVertical(o: {
 }): { y: number; vy: number; grounded: boolean; landImpact: number } {
   const g = o.gravity ?? PHYS.gravity;
   let vy = Math.max(PHYS.terminalVy, finite(o.vy) - g * Math.max(0, o.dt));
-  const y = o.y + vy * Math.max(0, o.dt);
+  /* NaN y ek baar aaya toh kart/camera hamesha NaN — floor par wapas lao */
+  const y = finite(o.y, o.groundY) + vy * Math.max(0, o.dt);
   if (y <= o.groundY) {
     return { y: o.groundY, vy: 0, grounded: true, landImpact: Math.max(0, -vy) };
   }
@@ -155,18 +167,30 @@ export type DriveResult = {
  *  and sand/snow change how fast lateral velocity dies. */
 export function stepDrive(o: {
   vx: number; vz: number; angle: number; throttle: number; // -0.55..1
-  boost: boolean; boostMul?: number; octo?: boolean; botSpeedMul?: number;
+  boost: boolean; boostMul?: number; brake?: boolean; octo?: boolean; botSpeedMul?: number;
   drifting: boolean; driftBlend?: number; grounded: boolean; surface: Surface; slope?: number; dt: number;
 }): DriveResult {
   const s = SURFACES[o.surface];
-  const ca = Math.cos(o.angle), sa = Math.sin(o.angle);
-  let f = o.vx * ca + o.vz * sa;
-  let l = -o.vx * sa + o.vz * ca;
-  const maxSpeed = PHYS.maxSpeed * (o.boost ? PHYS.boostMul : (o.boostMul ?? 1)) * /* gas boost gradual ramp, ekdum jump nahi */
-    (o.octo ? PHYS.octoMul : 1) * (o.botSpeedMul ?? 1) * s.maxMul;
+  const angle = finite(o.angle), vx = finite(o.vx), vz = finite(o.vz); /* NaN velocity kart ko hamesha ke liye gayab kar deti thi */
+  const ca = Math.cos(angle), sa = Math.sin(angle);
+  let f = vx * ca + vz * sa;
+  let l = -vx * sa + vz * ca;
+  /* boost/GAS/octo sirf AAGE ke liye: pehle reverse bhi boost maxSpeed se
+     banta tha — BRAKE reverse boost mein -333 u/s (base -219) chala jata tha */
+  const fwdScale = clamp(o.throttle, -0.6, 1) < 0 ? 1
+    : (o.boost ? PHYS.boostMul : (o.boostMul ?? 1)) * (o.octo ? PHYS.octoMul : 1); /* gas boost gradual ramp, ekdum jump nahi */
+  const maxSpeed = PHYS.maxSpeed * fwdScale * (o.botSpeedMul ?? 1) * s.maxMul;
   let targetF = clamp(o.throttle, -0.6, 1) * maxSpeed;
   if (o.grounded) targetF *= 1 - 0.08 * clamp(o.driftBlend ?? (o.drifting ? 1 : 0), 0, 1);
-  const tau = (o.boost ? 0.32 : targetF < f ? 0.28 : 0.5) * s.tauMul;
+  /* GAS boostMul ramp par bhi boost jaisa tez tau (bug 53: pehle 0.5 tha,
+     GAS dabane par speed dheere badhti thi, pedal bekaar lagta tha).
+     BRAKE dabaa ho aur aage badh rahe ho toh tez decel tau 0.16 — pehle
+     rukna, reverse baad mein page.tsx brake-phase sambhalta hai (bug 54). */
+  /* BRAKE sabse pehle: GAS+BRAKE saath dabey toh pehle boost tau 0.3 jeet
+     jata tha aur brake dheema pad jata tha; boost tau sirf aage badhne par */
+  const tau = (o.brake && targetF < f ? 0.16
+    : (o.boost || (o.boostMul ?? 1) > 1.04) && targetF > f ? 0.3
+    : targetF < f ? 0.28 : 0.5) * s.tauMul;
   f += (targetF - f) * expAlpha(o.dt, tau);
   if (o.grounded && o.slope) f += slopeAccel(o.slope) * Math.max(0, o.dt);
   const db = clamp(o.driftBlend ?? (o.drifting ? 1 : 0), 0, 1);
@@ -185,7 +209,7 @@ export function turnRate(o: {
 }): number {
   const base = o.mode === "direct" ? (o.drifting ? 2.35 : 1.85) : (o.drifting ? 2.9 : 2.2);
   const v = Math.abs(o.speed);
-  const speedFactor = (0.45 + 0.55 * Math.min(1, v / 180)) * (1 - 0.25 * clamp((v - 300) / 255, 0, 1));
+  const speedFactor = (0.2 + 0.8 * Math.min(1, v / 180)) * (1 - 0.14 * clamp((v - 300) / 255, 0, 1));
   return base * SURFACES[o.surface].turnMul * (o.grounded ? 1 : PHYS.airTurnMul) * speedFactor;
 }
 
@@ -238,7 +262,7 @@ export function decayKnockback(
 export function explosionImpulse(o: {
   dx: number; dz: number; dist: number; radius: number; big?: boolean; self?: boolean;
 }): { x: number; z: number; vy: number; fall: number } {
-  const fall = 1 - 0.55 * clamp(o.dist / (o.radius + 26), 0, 1);
+  const fall = 1 - 0.55 * clamp(o.dist / (o.radius + PHYS.kartRadius), 0, 1);
   const kb = (o.big ? 620 : 460) * fall * (o.self ? 0.6 : 1);
   const d = Math.hypot(o.dx, o.dz) || 1;
   return {
@@ -262,7 +286,7 @@ export function bounceVelocity(o: {
   const impact = -vn;
   const e = impact >= (o.minBounceSpeed ?? 90) ? (o.restitution ?? PHYS.wallRestitution) : 0;
   const tx = o.vx - vn * nx, tz = o.vz - vn * nz;
-  const keepT = 1 - (o.tangentFriction ?? 0.12);
+  const keepT = 1 - (o.tangentFriction ?? (impact >= 180 ? 0.025 : 0.002)); /* scrape par slide bache, chipke nahi — 0.08 har step lagkar wall-slide sticky kar deta tha */
   return { vx: tx * keepT - vn * e * nx, vz: tz * keepT - vn * e * nz, impact };
 }
 /** Circle vs AABB resolve with a true closest-point normal (page.tsx uses
@@ -323,6 +347,22 @@ export function kartKartCollision(
   };
 }
 
+/** Projectile vs kart: centre distance <= kartRadius + projectile body.
+ *  Pehle flat 40 tha — visual kart (half-width 72) ke side se 41-71 par
+ *  guzarti goli dikhne mein takrati thi par hit nahi hoti thi; mine ka
+ *  54 bhi purane 36 radius se bana tha. Ab dono ek hi radius se. */
+export function projectileHitsKart(
+  px: number, pz: number, kx: number, kz: number, kind: "bullet" | "rocket" | "mine",
+): boolean {
+  const reach = PHYS.kartRadius + (kind === "mine" ? PHYS.mineRadius : PHYS.projRadius);
+  return (px - kx) ** 2 + (pz - kz) ** 2 < reach * reach;
+}
+/** Blast vs kart: blast edge kart ke collision circle ko chhue toh hit
+ *  (pehle r + 26 — purana radius, kinare wala kart bach jata tha). */
+export function blastHitsKart(dist: number, blastRadius: number): boolean {
+  return dist <= blastRadius + PHYS.kartRadius;
+}
+
 /* ---------------- visual tilt (roll / pitch) ----------------
    Today roll = -steer*speedFactor*0.16 set instantly (snaps on tap/release,
    ignores drift/lateral slide) and pitch samples ground +-48u instantly
@@ -330,7 +370,8 @@ export function kartKartCollision(
    This smooths both and drives roll from lateral velocity + steer, pitch
    from ground slope when grounded and from vy when airborne.
    Sign convention matches page.tsx render: body.rotation.z = roll,
-   body.rotation.x = pitch (front higher -> positive). */
+   body.rotation.x = pitch. Nose local +Z hai, isliye rotation.x positive =
+   nose DOWN — front higher / rising par pitch NEGATIVE hoga (pehle ulta tha). */
 export function kartTilt(o: {
   steer: number; speed: number; lateral: number; boost: boolean;
   frontH: number; backH: number; leftH?: number; rightH?: number;
@@ -340,12 +381,12 @@ export function kartTilt(o: {
   const sideSlope = o.leftH !== undefined && o.rightH !== undefined
     ? clamp(Math.atan2(o.leftH - o.rightH, 72), -0.3, 0.3) : 0;
   const rollTarget = clamp(
-    -o.steer * speed01 * 0.16 - clamp(o.lateral / 365, -1, 1) * 0.1 + sideSlope,
+    o.steer * speed01 * 0.16 - clamp(o.lateral / 365, -1, 1) * 0.1 + sideSlope,
     -0.24, 0.24,
   );
   const pitchTarget = o.grounded
-    ? clamp(Math.atan2(o.frontH - o.backH, 96), -0.34, 0.34) + (o.boost ? -0.05 : 0)
-    : clamp(Math.atan2(o.vy, Math.max(160, Math.abs(o.speed))) * 0.55, -0.38, 0.38);
+    ? -clamp(Math.atan2(o.frontH - o.backH, 96), -0.34, 0.34) + (o.boost ? -0.05 : 0) /* uphill nose up; boost squat bhi nose up */
+    : -clamp(Math.atan2(o.vy, Math.max(160, Math.abs(o.speed))) * 0.55, -0.38, 0.38); /* rising nose up, falling nose down */
   const aRoll = expAlpha(o.dt, 0.09), aPitch = expAlpha(o.dt, o.grounded ? 0.07 : 0.16);
   return {
     roll: finite(o.prevRoll) + (rollTarget - finite(o.prevRoll)) * aRoll,
@@ -379,8 +420,9 @@ export function moveKartSubsteps(o: {
   substeps: number; hits: number;
 } {
   const radius = o.radius ?? PHYS.kartRadius;
-  const dt = Math.max(0, o.dt);
-  let { x, z, vx, vz, kbx, kbz } = o;
+  const dt = Math.max(0, finite(o.dt));
+  let x = finite(o.x), z = finite(o.z), vx = finite(o.vx), vz = finite(o.vz),
+    kbx = finite(o.kbx), kbz = finite(o.kbz); /* NaN ek baar = kart hamesha gayab */
   const n = substepCount(Math.hypot(vx + kbx, vz + kbz), dt);
   const h = dt / n;
   let hits = 0;
@@ -394,17 +436,65 @@ export function moveKartSubsteps(o: {
       if (z > lim) { z = lim; const b = bounceVelocity({ vx, vz, nx: 0, nz: -1 }); vx = b.vx; vz = b.vz; if (kbz > 0) kbz = -kbz * PHYS.wallRestitution; hits++; }
       if (z < -lim) { z = -lim; const b = bounceVelocity({ vx, vz, nx: 0, nz: 1 }); vx = b.vx; vz = b.vz; if (kbz < 0) kbz = -kbz * PHYS.wallRestitution; hits++; }
     }
-    for (const w of o.walls ?? []) {
-      /* cheap reject before the exact resolve */
-      if (Math.abs(x - w.x) > w.w / 2 + radius || Math.abs(z - w.z) > w.d / 2 + radius) continue;
-      const hit = resolveCircleAabb({ x, z, radius, box: w });
-      if (!hit) continue;
-      x = hit.x; z = hit.z; hits++;
-      const b = bounceVelocity({ vx, vz, nx: hit.nx, nz: hit.nz });
-      vx = b.vx; vz = b.vz;
-      const kb = bounceVelocity({ vx: kbx, vz: kbz, nx: hit.nx, nz: hit.nz });
-      kbx = kb.vx; kbz = kb.vz;
+    /* corner wedge: ek pass mein doosri deewar ka push kart ko pehli
+       deewar ke andar wapas dhakel deta tha (block+rail kone mein overlap
+       bacha reh jata, agle frame jitter/pin). Hit ho toh hi extra pass —
+       aam frame mein pehla pass khaali, koi extra cost nahi. */
+    for (let pass = 0; pass < 3; pass++) {
+      let passHit = false;
+      for (const w of o.walls ?? []) {
+        /* cheap reject before the exact resolve */
+        if (Math.abs(x - w.x) > w.w / 2 + radius || Math.abs(z - w.z) > w.d / 2 + radius) continue;
+        const hit = resolveCircleAabb({ x, z, radius, box: w });
+        if (!hit || hit.depth <= 0.01) continue; /* sirf chhoo raha hai: bounce/friction dobara nahi */
+        x = hit.x; z = hit.z; hits++; passHit = true;
+        const b = bounceVelocity({ vx, vz, nx: hit.nx, nz: hit.nz });
+        vx = b.vx; vz = b.vz;
+        const kb = bounceVelocity({ vx: kbx, vz: kbz, nx: hit.nx, nz: hit.nz });
+        kbx = kb.vx; kbz = kb.vz;
+      }
+      if (!passHit) break;
+    }
+    /* deewar push bounds ke bahar na phenke (kinare wali rail + wedge) */
+    if (o.bounds !== undefined) {
+      x = clamp(x, -o.bounds, o.bounds);
+      z = clamp(z, -o.bounds, o.bounds);
     }
   }
   return { x, z, vx, vz, kbx, kbz, substeps: n, hits };
 }
+
+/* Camera kart centre se isse paas kabhi nahi (kart ~170 lamba, rear ~85):
+   page.tsx renderPos par bhi yahi floor enforce karta hai. */
+export const CAM_MIN_DIST = 130;
+/* Camera occlusion decision (pure, tested): occluder ray par lastHit tak hai.
+   Jagah ho toh camera occluder ke PAAR (pull > lastHit), kart flyover ke
+   neeche ho toh camera deck ke neeche drop, warna min-dist tak pull.
+   Purana hitT-0.06 camera ko wall ke peeche chhod deta tha (purple screen).
+   Solid pull par purana flat 0.92 cap do taraf fail tha: need>0.92 par
+   camera wall ke ANDAR rukta tha, aur 0.92 par hi kart se sirf ~24u
+   (camDist 300) bachke camera kart/driver ke andar ghus jata tha. Ab cap
+   camDist se banta hai — pull itna hi ki CAM_MIN_DIST bache; occluder
+   usse bhi paas ho toh page camera ko occluder ke upar lift karta hai,
+   kart ke andar kabhi nahi. */
+export function cameraOcclusion(lastHit: number, camDist: number, kartY: number, kind: "deck" | "solid" = "solid"): { pull: number; drop: number } {
+  if (lastHit < 0) return { pull: 0, drop: 0 };
+  const need = lastHit + 0.07;
+  if (kind === "deck" && kartY < 108) {
+    /* flyover ke NEECHE jump (apex 84-105): purana kartY<60 shart jump par
+       solid-pull par gir jata tha — camera deck slab band mein aakar page
+       guarantee use deck ke UPAR (208) phenk deti thi, kart deck ke neeche
+       gayab. 60..108 par hamesha drop (camera girder ke neeche, kart dikhe);
+       zameen par purana pull-ya-drop. Deck par (150) yeh branch nahi. */
+    if (kartY >= 60) return { pull: 0, drop: 1 };
+    const fMax = Math.max(0, 1 - 235 / Math.max(1, camDist));
+    return need <= fMax ? { pull: need, drop: 0 } : { pull: 0, drop: 1 };
+  }
+  /* solid wall/block/sign/prop: occluder ke PAAR pull, par CAM_MIN_DIST
+     guarantee ke saath — brief close-up, gayab/andar kart se behtar hai */
+  const fMax = Math.max(0, 1 - CAM_MIN_DIST / Math.max(1, camDist));
+  return { pull: Math.min(need, fMax), drop: 0 };
+}
+/* Front tyre visual: kart local +X = screen-left hai, isliye steer right
+   (+1) par pivot rotation negative — tyre bhi right ghumega, ulta nahi. */
+export const wheelSteerAngle = (steer: number) => -steer * 0.42;

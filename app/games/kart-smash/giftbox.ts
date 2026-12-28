@@ -14,6 +14,7 @@ export const GIFT_BOXES: GiftBoxMeta[] = [
   { name: "INFERNO DROP", paint: "#201016", paintDark: "#0E0709", ribbon: "#FF6A00", glow: "#FF8A00" },
   { name: "CYBER DROP",   paint: "#EAF6FF", paintDark: "#A9CFEA", ribbon: "#00D5FF", glow: "#38E8FF" },
   { name: "BLOSSOM DROP", paint: "#FF8FBE", paintDark: "#E75496", ribbon: "#FFF0F7", glow: "#FFB7D1" },
+  { name: "REPAIR DROP",  paint: "#D92038", paintDark: "#7F1D1D", ribbon: "#FFFFFF", glow: "#FF4757" },
 ];
 
 export type BuiltGiftBox = {
@@ -68,7 +69,7 @@ function roundedPrism(w: number, h: number, d: number, r: number): THREE.BufferG
 }
 
 /* glowing "?" emblem decal (canvas, like racer emblems) */
-function emblemTexture(glow: string, ring: string): THREE.Texture | null {
+function emblemTexture(glow: string, ring: string, glyph = "?"): THREE.Texture | null {
   if (typeof document === "undefined") return null;
   const c = document.createElement("canvas"); c.width = c.height = 256;
   const g = c.getContext("2d"); if (!g) return null;
@@ -76,15 +77,16 @@ function emblemTexture(glow: string, ring: string): THREE.Texture | null {
   g.beginPath(); g.arc(0, 0, 104, 0, 7); g.fillStyle = "rgba(10,14,28,0.88)"; g.fill();
   g.lineWidth = 13; g.strokeStyle = ring; g.stroke();
   g.beginPath(); g.arc(0, 0, 86, 0, 7); g.lineWidth = 4; g.strokeStyle = glow; g.stroke();
-  g.fillStyle = glow; g.font = "900 138px Arial, sans-serif";
+  g.font = `900 ${glyph === "+" ? 210 : 172}px Arial, sans-serif`;
   g.textAlign = "center"; g.textBaseline = "middle";
-  g.shadowColor = glow; g.shadowBlur = 26; g.fillText("?", 0, 8);
+  g.lineWidth = 16; g.strokeStyle = "rgba(10,14,28,0.95)"; g.strokeText(glyph, 0, 10);
+  g.fillStyle = glow; g.shadowColor = glow; g.shadowBlur = 18; g.fillText(glyph, 0, 10);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
 
 /* ============================ buildGiftBox ============================ */
-export function buildGiftBox(index: number): BuiltGiftBox {
+export function buildGiftBox(index: number, glyph = "?"): BuiltGiftBox {
   const idx = ((index % GIFT_BOXES.length) + GIFT_BOXES.length) % GIFT_BOXES.length;
   const M = GIFT_BOXES[idx];
   const group = new THREE.Group(); group.name = `giftbox-${M.name}`;
@@ -147,13 +149,16 @@ export function buildGiftBox(index: number): BuiltGiftBox {
   put(bow, sph(9), ribbon, [0, 5, 0], [1.15, 0.85, 0.9]);
   put(bow, sph(5), glowMat, [0, 6, 6]);
 
-  /* "?" emblem on front + back */
-  const tex = emblemTexture(M.glow, M.ribbon);
+  /* "?" emblem chaaro taraf — box ghoomta hai, side-on par bhi ? saaf dikhe */
+  const tex = emblemTexture(M.glow, M.ribbon, glyph);
   if (tex) {
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
-    for (const sd of [1, -1])
-      put(inner, new THREE.CircleGeometry(21, 36), mat, [0, 32, sd * 38.8], [1, 1, 1],
+    for (const sd of [1, -1]) {
+      put(inner, new THREE.CircleGeometry(23, 36), mat, [0, 32, sd * 38.8], [1, 1, 1],
           sd > 0 ? [0, 0, 0] : [0, Math.PI, 0]);
+      put(inner, new THREE.CircleGeometry(23, 36), mat, [sd * 38.8, 32, 0], [1, 1, 1],
+          [0, sd * Math.PI / 2, 0]);
+    }
   }
 
   /* ground glow ring + sparkles (pulse in the game loop) */

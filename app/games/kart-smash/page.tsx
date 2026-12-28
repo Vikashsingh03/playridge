@@ -3808,7 +3808,7 @@ export default function KartSmashRidge() {
     checkPortrait();
     window.addEventListener("resize", checkPortrait);
     window.addEventListener("orientationchange", checkPortrait);
-    const firstTap = (e: PointerEvent) => { if (screenRef.current !== "play" && screenRef.current !== "room") return; if ((e.target as HTMLElement | null)?.closest?.("input,textarea,select")) return; if (Math.min(window.innerWidth, window.innerHeight) <= 920 && !(document.fullscreenElement && window.innerWidth > window.innerHeight)) goLandscape(); };
+    const firstTap = (e: PointerEvent) => { if ((e.target as HTMLElement | null)?.closest?.("input,textarea,select")) return; if (Math.min(window.innerWidth, window.innerHeight) <= 920 && !(document.fullscreenElement && window.innerWidth > window.innerHeight)) goLandscape(); };
     window.addEventListener("pointerdown", firstTap);
     requestAnimationFrame(() => requestAnimationFrame(() => setBooting(false))); /* first frame = home */
     bootTimerRef.current = setTimeout(() => setBooting(false), 650);

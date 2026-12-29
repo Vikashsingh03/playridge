@@ -109,6 +109,24 @@ export function verifyKartToken(
   return claims;
 }
 
+/* Private-broker webhook binding: jab broker username/clientId bhejta hai
+   (EMQX HTTP auth aise hi bhejta hai), woh token ke claims se exact match
+   hone chahiye — warna kisi aur ka token utha kar apne naam se connect
+   ho jata. Broker ye fields na bheje toh purana token-only verify chalta
+   hai (backward compatible), isliye absent = ok, present-but-wrong = deny. */
+export function mqttVerifyBindingOk(
+  claims: KartTokenClaims,
+  presented: { username?: unknown; clientId?: unknown },
+): boolean {
+  if (presented.username !== undefined && presented.username !== null && presented.username !== "") {
+    if (presented.username !== `kart:${claims.room}:${claims.sub}`) return false;
+  }
+  if (presented.clientId !== undefined && presented.clientId !== null && presented.clientId !== "") {
+    if (presented.clientId !== `playridge-kart-${claims.sub}-${String(claims.jti).slice(0, 8)}`) return false;
+  }
+  return true;
+}
+
 /* ---------- profile seal transition rules ---------- */
 /* Per-step reward caps vs legit earning (one race pays <= ~430 coins,
    <= ~430 XP, 1 gem; a shop bundle costs <= 700 coins). The allowance

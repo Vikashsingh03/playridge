@@ -9,6 +9,15 @@
 
 export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export const dist2 = (ax: number, az: number, bx: number, bz: number) => (ax - bx) ** 2 + (az - bz) ** 2;
+/* Angle hamesha [-pi, pi] mein: bina wrap ke kart angle badhta rehta tha
+   aur guest clamp (+-4 rad) par orientation freeze ho jati thi. */
+export function wrapAngle(a: number): number {
+  if (!Number.isFinite(a)) return 0;
+  let x = a % (Math.PI * 2);
+  if (x > Math.PI) x -= Math.PI * 2;
+  if (x < -Math.PI) x += Math.PI * 2;
+  return x;
+}
 export function angDiff(a: number, b: number) {
   let d = a - b;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -173,7 +182,7 @@ export function sanitizeDifficulty(v: unknown, fallback: NetDifficulty = "Medium
 }
 
 /* Guest-side clamp of a host state kart row:
-   [x,z,y,angle*1000,hp,alive,kills,deaths,weapon,ammo,flags,emote,speed,dmg,reserve,reserveAmmo,respawnTenths]
+   [x,z,y,angle*1000,hp,alive,kills,deaths,weapon,ammo,flags,emote,speed,dmg,reserve,reserveAmmo,respawnTenths,fireCdHundredths,octoTenths,beastTenths]
    flags bits: shield1 boost2 magnet4 drift8 octo16 beast32 — clamp must
    reach 63 or the beast bit is stripped before guests ever see it. */
 export function sanitizeKartRow(raw: unknown, halfWorld: number): number[] {
@@ -192,12 +201,15 @@ export function sanitizeKartRow(raw: unknown, halfWorld: number): number[] {
     weapon === reserve ? Math.max(0, ammoCap[weapon] - ammo) : ammoCap[reserve]);
   return [
     n(0, -halfWorld - 200, halfWorld + 200), n(1, -halfWorld - 200, halfWorld + 200),
-    n(2, -400, 600), n(3, -4000, 4000), n(4, 0, 100), r[5] === 1 ? 1 : 0,
+    n(2, -400, 600), Math.round(wrapAngle(n(3, -1e7, 1e7) / 1000) * 1000), n(4, 0, 100), r[5] === 1 ? 1 : 0,
     Math.floor(n(6, 0, 99)), Math.floor(n(7, 0, 99)),
     weapon, ammo, Math.floor(n(10, 0, 63)),
     Math.floor(n(11, -1, 5)), n(12, 0, 2000), Math.floor(n(13, 0, 99999)),
     reserve, reserveAmmo,
     Math.floor(n(16, 0, 100)), /* respawn timer tenths, guest HUD ke liye */
+    Math.floor(n(17, 0, 200)), /* fire cooldown hundredths — guest HUD cd ring */
+    Math.floor(n(18, 0, 150)), /* octo timer tenths — guest HUD asal countdown */
+    Math.floor(n(19, 0, 150)), /* beast timer tenths */
   ];
 }
 

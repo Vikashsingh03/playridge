@@ -17,7 +17,7 @@ import { normalizeRoomCode, brokerFromCode } from "@/app/games/kart-smash/lib";
 import {
   KART_MQTT_AUD, KART_MQTT_TOKEN_TTL_SEC, KART_PROFILE_AUD,
   KART_PROFILE_TOKEN_TTL_SEC, kartMqttBrokerUrl, kartTokenSecret,
-  signKartToken, validateProfileSeal, verifyKartToken,
+  mqttVerifyBindingOk, signKartToken, validateProfileSeal, verifyKartToken,
 } from "@/lib/kart-token-server";
 
 export const runtime = "nodejs";
@@ -79,11 +79,19 @@ export async function POST(req: Request) {
 
   if (body.action === "verify") {
     if (!allowVerify(key)) return json({ error: 429 }, 429);
-    const claims = verifyKartToken(body.token, secret, { aud: KART_MQTT_AUD });
+    /* Broker webhook (EMQX HTTP auth) token ko MQTT password field mein
+       bhejta hai — token/password dono accept, taaki broker config seedha
+       ${password} bhej sake. Username/clientId aaye toh claims se exact
+       binding check (impersonation band); na aaye toh token-only verify. */
+    const claims = verifyKartToken(body.token ?? body.password, secret, { aud: KART_MQTT_AUD });
     if (!claims) return json({ ok: false }, 401);
     if (typeof body.room === "string" && body.room && claims.room !== body.room)
       return json({ ok: false }, 401);
-    return json({ ok: true, sub: claims.sub, room: claims.room, role: claims.role, exp: claims.exp });
+    if (!mqttVerifyBindingOk(claims, {
+      username: body.username,
+      clientId: body.clientId ?? body.clientid,
+    })) return json({ ok: false }, 401);
+    return json({ ok: true, is_superuser: false, sub: claims.sub, room: claims.room, role: claims.role, exp: claims.exp });
   }
 
   if (body.action === "profile-seal") {

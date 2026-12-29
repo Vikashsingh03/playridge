@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { silence } from "@/lib/sound";
 import {
-  clamp, dist2, angDiff, normalizeRoomCode, brokerFromCode as brokerIdxFromCode,
+  clamp, dist2, angDiff, wrapAngle, normalizeRoomCode, brokerFromCode as brokerIdxFromCode,
   sanitizeName, sanitizeChar, sanitizeMembers, sanitizeRoster, assignCharacters,
   sanitizeInput, sanitizeKartRow, sanitizePickupRows, migrationRank, shouldMigrate, interpAlpha,
   interpPos, pingQuality, streakToast, sanitizeEvents, sanitizeBoardRows,
@@ -46,8 +46,8 @@ import {
    Sim: 2D physics on XZ plane. Render: Three.js low-poly.
    Online: public MQTT broker over WSS, host-authoritative (same pattern as Ludo Ridge). */
 
-const WORLD = 2560, HALF = WORLD / 2, WALL = 54; /* 3200->2720->2560: arena compact, 6 kart paas-paas ladte hain */
-const ARENA_SCALE = WORLD / 3200; /* MAPS neeche isi se scale hote hain (0.85) */
+const WORLD = 3200, HALF = WORLD / 2, WALL = 54; /* 29 Dec: 2560 sikda arena congested tha (Vikash recording) — wapas 3200 phaila map, roads chaudi, chase ki jagah */
+const ARENA_SCALE = WORLD / 3200; /* =1: MAPS apne asal 3200 size par */
 const RACE_TIME = 180, TOTAL = 6;
 type MatchLength = 90 | 180;
 const WIN_KILLS = 8; /* first to 8 KOs finishes the match early */
@@ -68,6 +68,725 @@ const KART_COLORS = CHARACTERS.map((c) => c.paint);
    paint kuch karts par kaala/safed hai (BLAZE/VORTEX/PIXEL) — UI mein accent,
    DASH/TURBO par paint (accent kaala/halka-gulabi padta hai). Kart body paint hi rahegi. */
 const uiColorOf = (charIdx: number): string => { const c = CHARACTERS[((charIdx % TOTAL) + TOTAL) % TOTAL]; return c.name === "DASH" || c.name === "TURBO" ? c.paint : c.accent; };
+/* static CSS ek baar banta hai — pehle har HUD render (8Hz) par ~630 line string judti thi */
+const KART_INLINE_CSS = PEDAL_CLEAN_CSS + WEAPON_HUD_CSS + `
+.ks-weapon-wrap{top:auto!important;bottom:calc(190px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important;z-index:31!important}
+.ks-weapon-svg{width:44%;height:44%;color:#fff;filter:drop-shadow(0 3px 4px rgba(4,32,96,.5))}
+.ks-shield-svg{position:absolute;top:6%;right:8%;width:22%;height:22%;color:#FDE047}
+/* ===== RESULT premium clean (final layer): no cut, no overlap, sab ek screen ===== */
+.ks-result29-wrap{padding:10px!important;overflow:hidden!important}
+.ks-result29{width:min(96vw,880px)!important;max-height:calc(100dvh - 20px)!important;overflow-y:auto!important;overflow-x:hidden!important;padding:14px 18px 12px!important;border-radius:22px!important;scrollbar-width:none}
+.ks-result29::-webkit-scrollbar{display:none}
+.ks-result29-head{display:flex;align-items:center;justify-content:center;gap:11px;flex-wrap:wrap}
+.ks-result29-trophy{display:flex!important;position:static!important;transform:none!important;width:40px!important;height:40px!important;flex:none;border-width:3px!important;box-shadow:0 6px 18px rgba(251,191,36,.45)!important}
+.ks-result29-headtext{display:flex;flex-direction:column;align-items:flex-start;line-height:1}
+.ks-result29-eyebrow{display:block!important;margin:0!important;font-size:10px!important;letter-spacing:.3em!important}
+.ks-result29-title{font-size:clamp(30px,7vh,44px)!important;line-height:1.05!important}
+.ks-result29-pos{margin:0!important;padding:4px 12px!important;font-size:13px!important;white-space:nowrap}
+.ks-result29-rankedby{display:block!important;margin-top:6px;font-size:11.5px;font-weight:800;color:#BAE6FD;text-align:center}
+.ks-result29-body{display:grid;grid-template-columns:1.05fr .95fr;gap:16px;margin-top:12px;align-items:start;text-align:left}
+.ks-result29-left,.ks-result29-right{min-width:0}
+.ks-result29-podium{display:grid!important;grid-template-columns:1fr 1.15fr 1fr;gap:8px!important;margin:0!important;align-items:end}
+.ks-result29-pod{padding:10px 6px 8px!important;gap:2px!important;border-radius:14px!important;min-width:0}
+.ks-result29-first{padding-top:16px!important}
+.ks-result29-pod-me{outline:2px solid #A3E635;outline-offset:-2px}
+.ks-result29-pod-empty{visibility:hidden}
+.ks-result29-avatar{position:relative!important;margin:0!important;width:42px!important;height:42px!important;flex:none;border-width:3px!important;font-size:19px!important}
+.ks-result29-first .ks-result29-avatar{width:52px!important;height:52px!important;font-size:23px!important}
+.ks-result29-rankbadge{position:absolute;right:-6px;bottom:-5px;width:19px;height:19px;border-radius:50%;background:#0B2A5B;border:2px solid #fff;color:#FDE047;font:700 11px/1 'Lilita One',sans-serif;font-style:normal;display:flex;align-items:center;justify-content:center}
+.ks-result29-pod b{font-size:14px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ks-result29-pod small{display:block!important;font-size:11px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ks-result29-stats{display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px!important;margin-top:10px!important}
+.ks-result29-stats span{flex-direction:row!important;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 5px!important;padding:7px 4px!important;border-radius:12px!important;min-width:0;text-align:center}
+.ks-result29-stats svg{color:#FDE047;flex:none}
+.ks-result29-stats small{display:inline!important;font-size:8.5px!important;letter-spacing:.12em!important}
+.ks-result29-stats b{font-size:16px!important;line-height:1.1}
+.ks-result29-sec{font-size:10px;font-weight:900;letter-spacing:.26em;color:#A3E635;margin:0 0 6px}
+.ks-result29-list{display:flex!important;flex-direction:column;gap:4px!important;margin:0!important;padding:0!important}
+.ks-result29-list .ks-result-row{display:flex;align-items:center;gap:7px;padding:5px 10px!important;font-size:13.5px!important;border-radius:10px;min-width:0}
+.ks-result29-list .ks-result-rank{width:18px;flex:none;font-size:15px}
+.ks-result-letter{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid rgba(255,255,255,.85);color:#fff;font:700 11px/1 'Lilita One',sans-serif;display:inline-flex;align-items:center;justify-content:center;text-shadow:0 1px 0 rgba(4,32,96,.6)}
+.ks-result29-list .ks-result-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ks-result29-list .ks-result-ko,.ks-result29-list .ks-result-dmg,.ks-result29-list .ks-result-deaths{white-space:nowrap;font-size:12px;flex:none}
+.ks-result29-missionstrip{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px;text-align:left}
+.ks-result29-missionstrip .ks-result29-sec{margin:0}
+.ks-result29-missions{display:flex!important;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
+.ks-result29-mission{display:inline-flex;align-items:center;gap:5px;max-width:100%;background:rgba(255,255,255,.09);border:1px solid rgba(125,211,252,.4);border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800;color:#E0F2FE;opacity:.68}
+.ks-result29-mission-done{opacity:1;border-color:rgba(163,230,53,.75);color:#fff}
+.ks-result29-mission-done svg{color:#A3E635;flex:none}
+.ks-result29-mission svg{flex:none}
+.ks-result29-mission-label{min-width:0}
+.ks-result29-mission b{color:#FDE047;white-space:nowrap}
+.ks-result29-waiting{margin:8px auto 0!important;font-size:13px}
+.ks-result29-actions{position:static!important;background:none!important;padding:0!important;margin-top:12px!important;display:flex;justify-content:center;gap:8px!important;flex-wrap:nowrap}
+.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{min-height:42px!important;font-size:16px!important;padding:7px 20px!important;border-radius:13px!important;box-shadow:0 4px 0 rgba(4,32,96,.65)!important;align-items:center;justify-content:center;white-space:nowrap}
+.ks-result29-again{box-shadow:0 4px 0 #9A3412!important}
+.ks-result29-actions .ks-result29-menu{font-size:15px!important;border-width:2.5px!important}
+.ks-result29-body{align-items:stretch!important}
+.ks-result29-left{display:flex;flex-direction:column}
+.ks-result29-left .ks-result29-stats{margin-top:auto!important;padding-top:10px}
+.ks-result29-podium{align-items:end!important}
+.ks-result29-list .ks-board-me{background:rgba(163,230,53,.16)!important;outline:1.5px solid rgba(163,230,53,.65);outline-offset:-1.5px}
+.ks-result29-missions{justify-content:flex-start!important}
+.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{text-shadow:0 2px 0 rgba(4,32,96,.35)!important}
+@media (max-height:360px){.ks-result29-stats svg{display:none}.ks-result29{padding-bottom:4px!important}}
+@media (max-height:520px){
+.ks-result29{padding:10px 14px 9px!important}
+.ks-result29-trophy{width:34px!important;height:34px!important}
+.ks-result29-title{font-size:30px!important}
+.ks-result29-eyebrow{font-size:9px!important}
+.ks-result29-pos{font-size:12px!important;padding:3px 10px!important}
+.ks-result29-rankedby{margin-top:4px;font-size:10.5px}
+.ks-result29-body{margin-top:8px;gap:12px}
+.ks-result29-pod{padding:7px 4px 6px!important}
+.ks-result29-first{padding-top:11px!important}
+.ks-result29-avatar{width:36px!important;height:36px!important;font-size:17px!important}
+.ks-result29-first .ks-result29-avatar{width:44px!important;height:44px!important;font-size:20px!important}
+.ks-result29-pod b{font-size:13px}
+.ks-result29-pod small{font-size:10.5px}
+.ks-result29-stats{margin-top:7px!important}
+.ks-result29-stats span{padding:5px 2px!important}
+.ks-result29-stats b{font-size:15px!important}
+.ks-result29-sec{margin-bottom:4px}
+.ks-result29-list .ks-result-row{padding:2px 9px!important;font-size:12.5px!important}
+.ks-result-letter{width:20px;height:20px}
+.ks-result29-missionstrip{margin-top:8px}
+.ks-result29-mission{font-size:10.5px;padding:3px 8px}
+.ks-result29-actions{margin-top:8px!important}
+.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{min-height:38px!important;font-size:15px!important;padding:5px 16px!important}
+.ks-result29-actions .ks-result29-menu{font-size:14px!important}
+}
+@media (max-height:360px){
+.ks-result29{padding:8px 12px 4px!important}
+.ks-result29-trophy{width:28px!important;height:28px!important}
+.ks-result29-title{font-size:24px!important}
+.ks-result29-eyebrow{font-size:8.5px!important}
+.ks-result29-rankedby{font-size:10px;margin-top:3px}
+.ks-result29-body{margin-top:6px;gap:9px}
+.ks-result29-avatar{width:30px!important;height:30px!important;font-size:15px!important}
+.ks-result29-first .ks-result29-avatar{width:36px!important;height:36px!important;font-size:17px!important}
+.ks-result29-pod{padding:5px 3px 4px!important}
+.ks-result29-first{padding-top:8px!important}
+.ks-result29-pod b{font-size:12px}
+.ks-result29-pod small{font-size:9.5px}
+.ks-result29-stats span{padding:4px 1px!important}
+.ks-result29-stats svg{width:13px;height:13px}
+.ks-result29-stats b{font-size:14px!important}
+.ks-result29-list{gap:3px!important}
+.ks-result29-list .ks-result-row{padding:2px 7px!important;font-size:11.5px!important;gap:5px}
+.ks-result29-list .ks-result-ko,.ks-result29-list .ks-result-dmg,.ks-result29-list .ks-result-deaths{font-size:11px}
+.ks-result29-missionstrip{margin-top:6px}
+.ks-result29-mission{font-size:10px;padding:2px 7px}
+.ks-result29-actions{margin-top:6px!important}
+.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{min-height:34px!important;font-size:14px!important;padding:4px 13px!important}
+.ks-result29-actions .ks-result29-menu{font-size:13px!important}
+.ks-result29-title{font-size:22px!important}
+.ks-result29-rankedby{font-size:9.5px}
+.ks-result29-body{margin-top:4px}
+.ks-result29-sec{font-size:9px;margin-bottom:2px}
+.ks-result29-list .ks-result-row{padding:1px 7px!important;font-size:11px!important}
+.ks-result-letter{width:18px;height:18px;font-size:10px}
+.ks-result29-missionstrip{margin-top:4px}
+.ks-result29-actions{margin-top:4px!important}
+}
+@media (max-height:430px){.ks-drift-btn{bottom:calc(84px + env(safe-area-inset-bottom))}.ks-jump-btn{bottom:calc(84px + env(safe-area-inset-bottom))}}
+.ks-feed{top:calc(62px + env(safe-area-inset-top))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;align-items:center!important;max-width:min(52vw,480px)!important;z-index:18}
+.ks-feed-row{background:rgba(11,16,38,.72)!important;border:1.5px solid rgba(255,255,255,.35)!important;border-radius:999px!important;padding:3px 14px!important;font-size:13px!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ks-bootload{animation:ksbootout .45s ease 3s forwards}
+@keyframes ksbootout{to{opacity:0;visibility:hidden;pointer-events:none}}
+
+/* ===== ROOM premium clean (final layer): ek status, uniform slots, chat pinned, Leave+START footer ===== */
+.ks-rf-card{display:flex;flex-direction:column;width:min(1020px,100%)!important;max-height:100%!important;overflow-y:auto!important;overflow-x:hidden!important;padding:14px 18px!important;scrollbar-width:none}
+.ks-rf-card::-webkit-scrollbar{display:none}
+.ks-rf-head{align-items:center!important;gap:14px}
+.ks-rf-titlewrap{min-width:0}
+.ks-rf-code{padding:8px 18px!important;border-radius:18px!important;text-align:center!important}
+.ks-rf-code b{font-size:34px!important;letter-spacing:.22em!important;justify-content:center;line-height:1.1}
+.ks-rf-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:7px 12px;border-radius:14px;background:rgba(4,32,96,.6);border:2px solid rgba(125,211,252,.4);color:#fff}
+.ks-rf-conn{display:flex;align-items:center;gap:8px;flex:1 1 180px;min-width:0;font-weight:850;font-size:13.5px}
+.ks-rf-conn>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ks-rf-conn i{width:10px;height:10px;flex:none;border-radius:50%;background:#F59E0B;box-shadow:0 0 10px #F59E0B}
+.ks-rf-ok .ks-rf-conn i{background:#A3E635;box-shadow:0 0 10px #A3E635}
+.ks-rf-warn{border-color:rgba(252,165,165,.75);background:rgba(127,29,29,.55)}
+.ks-rf-chips{display:flex;align-items:stretch;gap:8px;flex:none}
+.ks-rf-chip{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px;padding:4px 12px;border-radius:11px;background:rgba(255,255,255,.1);border:1.5px solid rgba(125,211,252,.45);min-width:0}
+.ks-rf-chip small{font-size:8.5px;font-weight:900;letter-spacing:.16em;color:#7DD3FC;white-space:nowrap}
+.ks-rf-chip b{display:flex;align-items:center;gap:5px;font-size:14.5px;white-space:nowrap}
+.ks-rf-seg{display:flex;gap:4px}
+.ks-rf-seg button{border:2px solid rgba(125,211,252,.6);background:rgba(4,32,96,.7);color:#BAE6FD;border-radius:999px;padding:2px 13px;font-family:inherit;font-weight:900;font-size:13px;cursor:pointer;min-height:0!important}
+.ks-rf-seg button.ks-rf-seg-on{background:linear-gradient(180deg,#FDE047,#F97316);border-color:#FDE047;color:#fff}
+.ks-rf-seg button:disabled{cursor:default;opacity:.75}
+.ks-rf-seg button:disabled.ks-rf-seg-on{opacity:1}
+.ks-rf-grid{flex:1;min-height:0;margin-top:12px!important;align-items:stretch}
+.ks-rf-left{display:flex;flex-direction:column;min-width:0;min-height:0}
+.ks-rf-botnote{font-size:11px;font-weight:800;color:#BAE6FD;letter-spacing:.04em;white-space:nowrap}
+.ks-rf-slots{flex:1;grid-template-rows:repeat(3,minmax(0,1fr));min-height:0}
+.ks-rf-slots .ks-room29-slot{height:100%;min-height:46px;min-width:0}
+.ks-rf-slots .ks-room29-empty{opacity:.85}
+.ks-rf-slots .ks-room29-pname{min-width:0}
+.ks-rf-slots .ks-room29-pname b,.ks-rf-slots .ks-room29-pname small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ks-rf-slots .ks-room29-ready{flex:none;min-width:52px;text-align:center}
+.ks-rf-racer{display:flex;align-items:center;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.ks-rf-racer::-webkit-scrollbar{display:none}
+.ks-rf-racer-label{flex:none;font-weight:900;font-size:12px;color:#fff;letter-spacing:.06em}
+.ks-rf-racer-btn{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:2.5px solid #17365D;border-radius:999px;padding:5px 4px;font-family:inherit;font-weight:900;font-size:12px;cursor:pointer;box-shadow:0 3px 0 rgba(23,54,93,.8);min-height:36px!important}
+.ks-rf-racer-on{border-color:#FDE047!important;box-shadow:0 3px 0 #9A3412!important}
+.ks-rf-chat{min-height:0;min-width:0}
+.ks-rf-messages{flex:1 1 auto!important;min-height:0!important;max-height:none!important}
+.ks-rf-nomsg{height:100%}
+@media (orientation:portrait) and (max-width:920px){.ks-root.ks-scr-room{width:100dvh;height:100dvw;max-height:none}}
+.ks-rf-nomsg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#BAE6FD;text-align:center;padding:10px}
+.ks-rf-nomsg span{font-weight:850;font-size:14px;color:#E0F2FE}
+.ks-rf-nomsg small{font-weight:700;font-size:11.5px;opacity:.8}
+.ks-rf-chatrow{margin-top:auto!important;padding-top:6px}
+.ks-rf-actions{position:sticky;bottom:0;display:flex;gap:12px;align-items:stretch;margin-top:12px;padding-top:4px;background:linear-gradient(180deg,transparent,rgba(7,28,63,.97) 34%)}
+.ks-rf-leave{flex:none;display:flex;align-items:center;justify-content:center;gap:7px;min-width:132px;min-height:52px;padding:8px 18px;border-radius:16px;border:2.5px solid rgba(252,165,165,.8);background:rgba(127,29,29,.35);color:#FECACA;font-family:inherit;font-weight:900;font-size:15px;cursor:pointer}
+.ks-rf-leave:active{transform:scale(.97)}
+.ks-rf-start{flex:1;margin-top:0!important;min-height:52px;font-size:24px!important;padding:9px!important;position:static!important}
+.ks-rf-start:disabled{opacity:1;cursor:wait;filter:none;background:linear-gradient(180deg,#7C8DA6,#52657F);color:#E8EEF6;box-shadow:0 5px 0 #334155;text-shadow:0 2px 0 rgba(30,41,59,.55)}
+.ks-rf-waiting{flex:1;margin-top:0!important;display:flex;align-items:center;justify-content:center;min-height:52px;border:2px dashed rgba(125,211,252,.5);border-radius:16px}
+@media (max-height:520px) and (max-width:1024px), (orientation:portrait) and (max-width:920px){
+ .ks-rf-card{padding:9px 13px!important}
+ .ks-rf-head .ks-room29-eyebrow{display:none}
+ .ks-rf-head .ks-room29-sub{display:none}
+ .ks-rf-head .ks-room29-title{font-size:25px!important}
+ .ks-rf-code{padding:5px 15px!important}
+ .ks-rf-code b{font-size:27px!important}
+ .ks-rf-code small{display:none!important}
+ .ks-rf-status{margin-top:7px;padding:5px 9px;gap:7px;flex-wrap:nowrap}
+ .ks-rf-conn{font-size:12px;flex-basis:110px}
+ .ks-rf-chips{gap:6px}
+ .ks-rf-chip{padding:3px 9px}
+ .ks-rf-chip b{font-size:13px}
+ .ks-rf-seg button{padding:2px 10px;font-size:12.5px}
+ .ks-rf-grid{margin-top:8px!important;gap:12px!important}
+ .ks-rf-slots{gap:6px!important}
+ .ks-rf-slots .ks-room29-slot{min-height:0;padding:4px 9px!important}
+ .ks-rf-racer{margin-top:7px}
+ .ks-rf-racer-btn{min-height:30px!important;padding:3px 4px;font-size:11.5px}
+ .ks-rf-chat{padding:9px!important}
+ .ks-rf-actions{margin-top:8px;gap:9px}
+ .ks-rf-leave{min-width:118px;min-height:46px;font-size:14px}
+ .ks-rf-start{min-height:46px;font-size:21px!important;padding:6px!important}
+ .ks-rf-waiting{min-height:46px}
+}
+@media (max-height:380px) and (max-width:1024px), (orientation:portrait) and (max-width:460px){
+ .ks-rf-card{padding:7px 11px!important}
+ .ks-rf-head .ks-room29-title{font-size:21px!important}
+ .ks-rf-code b{font-size:23px!important}
+ .ks-rf-status{margin-top:5px;padding:4px 8px}
+ .ks-rf-chip small{display:none}
+ .ks-rf-grid{margin-top:6px!important}
+ .ks-rf-slots .ks-room29-slot{min-height:33px}
+ .ks-rf-slots .ks-room29-avatar{width:25px!important;height:25px!important;font-size:13px!important}
+ .ks-rf-racer{margin-top:5px}
+ .ks-rf-racer-btn{min-height:28px!important}
+ .ks-rf-actions{margin-top:6px}
+ .ks-rf-leave{min-height:40px;min-width:108px}
+ .ks-rf-start{min-height:40px;font-size:19px!important}
+ .ks-rf-waiting{min-height:40px}
+ .ks-rf-chatrow input{min-height:38px!important}
+ .ks-rf-chatrow button{width:38px!important;height:38px!important;min-width:38px!important}
+ .ks-rf-slots .ks-room29-pname small{display:none}
+ .ks-rf-slots .ks-room29-slot{gap:6px;padding:3px 7px!important;overflow:hidden}
+ .ks-rf-slots .ks-room29-ready{min-width:42px;padding:2px 6px}
+ .ks-rf-botnote{display:none!important}
+ .ks-rf-racer-label{display:none}
+ .ks-rf-racer-btn{font-size:10.5px}
+ .ks-rf-nomsg{flex-direction:row;padding:4px}
+ .ks-rf-nomsg small{display:none}
+ .ks-rf-nomsg span{font-size:12.5px}
+ .ks-rf-card{padding:6px 9px!important}
+ .ks-rf-head .ks-room29-title{font-size:19px!important}
+ .ks-rf-code{padding:3px 11px!important}
+ .ks-rf-code b{font-size:20px!important}
+ .ks-rf-code span{font-size:8.5px!important}
+ .ks-rf-status{padding:3px 7px;gap:5px}
+ .ks-rf-conn{font-size:11px}
+ .ks-rf-chip{padding:2px 7px}
+ .ks-rf-chip b{font-size:12px}
+ .ks-rf-seg button{padding:1px 8px;font-size:11.5px}
+ .ks-rf-grid{gap:9px!important}
+ .ks-rf-left .ks-room29-sec,.ks-rf-chat .ks-room29-sec{font-size:12px;margin-bottom:3px}
+ .ks-rf-slots{gap:4px!important}
+ .ks-rf-slots .ks-room29-avatar{width:22px!important;height:22px!important}
+ .ks-rf-slots .ks-room29-pname b{font-size:12px}
+ .ks-rf-racer{margin-top:4px;gap:4px}
+ .ks-rf-racer-btn{min-height:24px!important;font-size:9px;letter-spacing:0;padding:2px 1px}
+ .ks-rf-nomsg svg{width:15px;height:15px}
+ .ks-rf-messages{overflow:hidden}
+ .ks-rf-actions{margin-top:5px;gap:7px}
+ .ks-rf-leave{min-height:36px;min-width:96px;font-size:13px;padding:5px 10px}
+ .ks-rf-start{min-height:36px;font-size:17px!important;padding:4px!important}
+ .ks-rf-waiting{min-height:36px}
+ .ks-rf-chat{padding:7px!important}
+ .ks-rf-chatrow input{min-height:34px!important;padding:5px 9px}
+ .ks-rf-chatrow button{width:34px!important;height:34px!important;min-width:34px!important}
+}
+/* ===== HUD OVERLAP FINAL: ye layer SABSE LAST hai (kart-game.css + PEDAL_CLEAN + purane inline !important ke upar) =====
+   Centre stack: HUD 10-54 | toast 64 | feed 112 (max 2 row) | banner 168+ ; coach pedals/drift/jump ke upar;
+   minimap ping ke neeche; reserve JUMP se x+y dono clear; saare controls safe-area ke andar. */
+.ks-hud-centre{flex-wrap:nowrap!important;gap:6px!important;max-width:min(560px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
+.ks-health-pill{flex:none}.ks-health-pill .ks-hpbar{width:clamp(36px,9vw,118px)!important}
+.ks-timer{flex:none;min-width:0!important;padding:7px 12px!important}
+.ks-crown-chip{flex:none;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:1200px){.ks-crown-chip{display:none!important}} /* crown chip centre ko wrap/overlap karata tha; board me crown dikhta hai */
+.ks-toast{top:calc(64px + env(safe-area-inset-top))!important;bottom:auto!important;left:50%!important;max-width:min(92vw,560px);white-space:normal!important;text-align:center;line-height:1.25;font-size:14px!important;padding:5px 14px!important}
+.ks-feed{top:calc(112px + env(safe-area-inset-top))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;align-items:center!important;max-width:min(46vw,480px)!important}
+.ks-feed-row{font-size:12px!important;padding:2px 12px!important;line-height:1.35}
+.ks-feed-row:nth-child(n+3){display:none!important}
+.ks-banner{top:clamp(calc(168px + env(safe-area-inset-top)),26%,240px)!important;left:calc(8px + env(safe-area-inset-left))!important;right:calc(8px + env(safe-area-inset-right))!important}
+.ks-fps{margin-top:2px;padding:1px 8px;border-radius:999px;background:rgba(10,22,52,.62);white-space:nowrap}
+.ks-minimap{top:calc(86px + env(safe-area-inset-top))!important;right:calc(12px + env(safe-area-inset-right))!important;left:auto!important}
+.ks-coach{display:flex!important;flex-wrap:wrap;justify-content:center;bottom:calc(154px + env(safe-area-inset-bottom))!important;left:50%!important;max-width:min(52vw,460px)!important;white-space:normal!important;text-align:center}
+@media (orientation:portrait){.ks-coach{bottom:calc(134px + env(safe-area-inset-bottom))!important;max-width:min(88vw,460px)!important}}
+@media (orientation:landscape) and (max-width:640px){.ks-coach{max-width:46vw!important}}
+.ks-pedal::before,.ks-pedal::after{content:none!important;display:none!important} /* BRAKE/GAS label sirf JSX <b> — pakka ek */
+@media (pointer:fine){.ks-pedal{display:none!important}} /* desktop keyboard hai; purana display:flex!important isse pehle hai, ye last jeetega */
+.ks-steer-l{left:calc(14px + env(safe-area-inset-left))!important}
+.ks-steer-r{right:calc(14px + env(safe-area-inset-right))!important}
+.ks-pedal-l{left:calc(14px + env(safe-area-inset-left))!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
+.ks-pedal-r{right:calc(14px + env(safe-area-inset-right))!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
+.ks-drift-btn{left:calc(28px + clamp(106px,15vw,134px) + env(safe-area-inset-left))!important;bottom:calc(84px + env(safe-area-inset-bottom))!important}
+.ks-jump-btn{right:calc(28px + clamp(120px,17vw,150px) + env(safe-area-inset-right))!important;bottom:calc(84px + env(safe-area-inset-bottom))!important}
+.ks-weapon-wrap{top:auto!important;bottom:calc(190px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important}
+.ks-reserve-btn{position:relative!important;right:auto!important;bottom:auto!important}
+@media (max-height:500px) and (max-width:1024px){
+ .ks-steer-btn{bottom:calc(14px + env(safe-area-inset-bottom))!important}
+ .ks-steer-l{left:calc(14px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-steer-r{left:calc(112px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-pedal{bottom:calc(14px + env(safe-area-inset-bottom))!important}
+ .ks-pedal-l{left:calc(212px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-pedal-r{right:calc(14px + env(safe-area-inset-right))!important;left:auto!important}
+ .ks-drift-btn{left:calc(212px + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(86px + env(safe-area-inset-bottom))!important}
+ .ks-jump-btn{right:calc(160px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(86px + env(safe-area-inset-bottom))!important}
+ .ks-weapon-wrap{bottom:calc(88px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important}
+ .ks-reserve-btn{position:absolute!important;right:0!important;left:auto!important;bottom:calc(100% + 8px)!important} /* weapon ke UPAR — JUMP (right:160,bottom:86) se clear, pehle left me chipakta tha */
+ .ks-minimap{width:60px!important;height:60px!important}
+ .ks-banner{font-size:clamp(24px,5.5vw,36px)!important}
+}
+@media (max-width:620px){
+ .ks-steer-btn{bottom:calc(10px + env(safe-area-inset-bottom))!important}
+ .ks-steer-l{left:calc(10px + env(safe-area-inset-left))!important}
+ .ks-steer-r{left:calc(92px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-pedal{bottom:calc(10px + env(safe-area-inset-bottom))!important}
+ .ks-pedal-l{left:calc(174px + env(safe-area-inset-left))!important}
+ .ks-pedal-r{right:calc(10px + env(safe-area-inset-right))!important}
+ .ks-drift-btn{left:calc(174px + env(safe-area-inset-left))!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
+ .ks-jump-btn{right:calc(128px + env(safe-area-inset-right))!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
+ .ks-weapon-wrap{right:calc(10px + env(safe-area-inset-right))!important}
+ .ks-minimap{right:calc(10px + env(safe-area-inset-right))!important}
+ .ks-health-pill{padding:5px 9px!important}.ks-health-pill .ks-hpbar{width:44px!important}
+ .ks-timer{font-size:20px!important;padding:5px 10px!important}
+ .ks-feed{max-width:min(62vw,480px)!important}
+}
+/* ===== 29 Dec fixer final: original HUD layout, koi overlap/kata text nahi =====
+   Upar: board left | health+timer centre | icons+minimap right.
+   Neeche: steer left, BRAKE/GAS pedals, weapon gol bada GAS ke upar, reserve uske upar.
+   Sandesh stack: HUD 10-54 | toast 64 | feed 112 | banner 196 | coach neeche. */
+/* BRAKE/GAS: label sirf JSX <b> ek baar; ::before sirf grip grooves, ::after band */
+.ks-pedal::after{content:none!important;display:none!important}
+.ks-pedal::before{content:""!important;display:block!important;position:absolute;left:16%;right:16%;top:20%;height:30%;background:repeating-linear-gradient(180deg,rgba(255,255,255,.8) 0 4px,transparent 4px 13px);border-radius:6px;opacity:.75;pointer-events:none}
+.ks-pedal b{position:relative;z-index:1;margin-top:16px}
+/* leaderboard chipke nahi: naam ko poori jagah, kills alag column */
+.ks-board{width:158px!important;box-sizing:border-box}
+.ks-board-row{gap:5px!important}
+.ks-board-name{flex:1 1 auto!important;min-width:0!important;max-width:none!important}
+.ks-board-row b{flex:none;min-width:18px!important}
+/* weapon gol bada */
+.ks-weapon-wrap{width:108px!important;bottom:calc(104px + env(safe-area-inset-bottom))!important}
+.ks-weapon-wrap .ks-weapon-btn{width:104px!important;height:104px!important;min-width:104px!important;min-height:104px!important;border-radius:50%!important;overflow:visible!important}
+.ks-reserve-btn{position:absolute!important;right:0!important;left:auto!important;bottom:calc(100% + 8px)!important;min-height:38px!important;max-width:132px}
+.ks-minimap{width:58px!important;height:58px!important;top:calc(84px + env(safe-area-inset-top))!important}
+/* sandesh: text kata nahi — wrap hoga, ellipsis band */
+.ks-toast{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word;z-index:26!important}
+.ks-feed-row{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word;text-align:center;max-width:100%}
+.ks-banner{top:clamp(calc(196px + env(safe-area-inset-top)),32%,270px)!important;padding:0 10px;overflow-wrap:break-word;line-height:1.08}
+.ks-count{top:25%!important}
+/* octo/beast chip centre stack se bahar: board+speed ke neeche left, banner/toast/feed se alag */
+.ks-octo-chip{top:calc(204px + env(safe-area-inset-top))!important;bottom:auto!important;left:calc(12px + env(safe-area-inset-left))!important;transform:none!important;max-width:min(46vw,300px);white-space:nowrap}
+@media (max-height:500px) and (max-width:1024px){
+ .ks-weapon-wrap{width:100px!important;bottom:calc(80px + env(safe-area-inset-bottom))!important}
+ .ks-weapon-wrap .ks-weapon-btn{width:96px!important;height:96px!important;min-width:96px!important;min-height:96px!important}
+ .ks-reserve-btn{min-height:34px!important;bottom:calc(100% + 6px)!important} /* reserve top ~144, minimap bottom 142 — chipke nahi */
+ .ks-board{width:148px!important}
+ .ks-banner{font-size:clamp(22px,5vw,34px)!important}
+}
+@media (max-width:620px){
+ .ks-weapon-wrap{width:88px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important}
+ .ks-weapon-wrap .ks-weapon-btn{width:84px!important;height:84px!important;min-width:84px!important;min-height:84px!important}
+ .ks-board{width:134px!important}
+ .ks-health-pill{padding:5px 7px!important;gap:5px!important}
+ .ks-health-pill .ks-hpbar{width:34px!important}
+ .ks-health-pill b{min-width:22px!important;font-size:14px!important}
+ .ks-timer{font-size:17px!important;padding:5px 8px!important;gap:4px!important}
+ .ks-hud-centre{gap:4px!important;max-width:58vw!important}
+}
+@media (orientation:portrait) and (max-width:640px){
+ .ks-board{margin-top:54px} /* centre health/timer se board alag, chipka nahi */
+ .ks-coach{left:12px!important;transform:none!important;max-width:58vw!important;bottom:calc(150px + env(safe-area-inset-bottom))!important}
+ .ks-octo-chip{top:auto!important;bottom:calc(208px + env(safe-area-inset-bottom))!important;left:50%!important;transform:translateX(-50%)!important}
+ .ks-banner{font-size:clamp(20px,6vw,30px)!important}
+}
+/* ===== FIX FINAL: SMASHED bada+kisne, countdown naam, last30, result head, loading lobby ===== */
+.ks-respawn{top:30%!important;font-size:clamp(46px,13vh,84px)!important;line-height:1.02;text-shadow:0 5px 0 rgba(4,32,96,.85),0 16px 44px rgba(0,0,0,.55)}
+.ks-respawn .ks-killer{font-family:'Lilita One',sans-serif;font-size:clamp(20px,5.4vh,34px);color:#fff;letter-spacing:.03em}
+.ks-respawn .ks-killer b{text-shadow:0 3px 0 rgba(4,32,96,.9)}
+.ks-count-name{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:6px;font-size:clamp(19px,5vh,30px);letter-spacing:.05em;color:#fff}
+.ks-count-name i{display:inline-block;width:.62em;height:.62em;border-radius:50%;border:3px solid #fff;margin-right:.35em;vertical-align:-.05em}
+.ks-count-name small{font-family:'Outfit Variable',sans-serif;font-size:13px;font-weight:900;letter-spacing:.22em;color:#BAE6FD}
+.ks-timer-low{animation:ks-final-pulse 1s ease-in-out infinite}
+@keyframes ks-final-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+.ks-result-head{display:flex;align-items:center;gap:7px;padding:0 10px 3px;font-size:9.5px;font-weight:900;letter-spacing:.16em;color:#7DD3FC}
+.ks-result-head span:nth-child(1){width:18px;flex:none;text-align:center}
+.ks-result-head span:nth-child(2){width:22px;flex:none}
+.ks-result-head span:nth-child(3){flex:1;min-width:0}
+.ks-bootload-map{display:block;margin-top:8px;font-size:15px;letter-spacing:.14em;color:#7DD3FC}
+.ks-bootload-racers{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-width:min(72vw,560px)}
+.ks-bootload-racer{display:inline-flex;align-items:center;gap:6px;background:rgba(8,32,84,.72);border:1.5px solid rgba(255,255,255,.55);border-radius:999px;padding:3px 11px 3px 5px;font-family:'Outfit Variable',sans-serif;font-size:12.5px;font-weight:900;color:#fff}
+.ks-bootload-racer i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;flex:none}
+
+/* ===== Candy/Desert round: portrait/tall HUD, banner band, weapon name, result, vignette ===== */
+.ks-weapon-name{display:block!important}
+.ks-weapon-btn .ks-weapon-range{display:block!important}
+.ks-bootload{animation:none!important}
+.ks-lowhp{background:radial-gradient(ellipse at center,transparent 58%,rgba(220,20,50,.34) 100%)!important;box-shadow:inset 0 0 70px rgba(220,20,50,.42)!important}
+@media (orientation:portrait) and (max-width:620px){
+ .ks-drift-btn{left:calc(50vw - 64px)!important}
+ .ks-jump-btn{right:calc(50vw - 64px)!important}
+ .ks-board{width:158px!important}
+ .ks-feed{left:auto!important;right:12px!important;transform:none!important;top:calc(150px + env(safe-area-inset-top))!important;max-width:52vw!important}
+ .ks-result29-body{grid-template-columns:1fr!important}
+ .ks-result-head span:nth-child(4){width:38px;flex:none}
+ .ks-result-head span:nth-child(5){width:58px;flex:none}
+ .ks-result-head span:nth-child(6){width:56px;flex:none;text-align:right}
+}
+@media (min-height:501px) and (min-width:621px){
+ .ks-steer-r{right:calc(134px + env(safe-area-inset-right))!important}
+}
+.ks-octo-chip{top:auto!important;bottom:calc(196px + env(safe-area-inset-bottom))!important}
+@media (max-height:500px){.ks-coach{bottom:calc(118px + env(safe-area-inset-bottom))!important}}
+/* control-size setting (bug 55): upar ke mobile blocks transform:none!important
+   se --ks-ctl scale maar dete the — setting mobile par kuch karti hi nahi thi.
+   Ye FINAL block scale wapas lagata hai; origin kinare par taaki 130% par
+   button screen se bahar na jaaye, andar ki taraf badhe. Weapon wrap scale
+   hota hai, andar wala button nahi (double scale nahi). */
+.ks-steer-btn{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom left!important}
+.ks-pedal{transform:scale(var(--ks-ctl,1))!important}
+.ks-pedal-l{transform-origin:bottom left!important}
+.ks-pedal-r{transform-origin:bottom right!important}
+.ks-drift-btn{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom left!important}
+.ks-jump-btn{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom right!important}
+.ks-weapon-wrap{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom right!important}
+.ks-weapon-wrap .ks-weapon-btn{transform:none!important}
+
+/* ===== HUD/BANNER/TIMER/FPS team5 final (sabse last) =====
+   Health sirf sir-wale bar par (HUD pill gaya); crown chip har width par;
+   stack: toast 58 | feed 98 (max2) | banner 158+ — overlap nahi. */
+.ks-hud-centre{flex-wrap:wrap!important;gap:6px!important;max-width:min(560px,72vw)!important}
+.ks-crown-chip{display:flex!important;flex:none!important;font-size:11px!important;padding:2px 9px!important}
+.ks-status-chip{display:flex;align-items:center;gap:4px;background:rgba(8,32,84,.84);border:2px solid rgba(255,255,255,.9);border-radius:999px;padding:4px 10px;color:#fff}
+.ks-status-chip small{font-size:9.5px;font-weight:900;letter-spacing:.08em}
+.ks-you-tag{flex:none;background:#17365D;color:#FDE047;font-size:8.5px;font-weight:900;letter-spacing:.08em;border-radius:5px;padding:1px 4px}
+.ks-timer{min-width:104px!important}
+.ks-fps{display:flex!important;flex-direction:column;align-items:flex-end;gap:0;font-size:11px!important;line-height:1.3;padding:2px 8px!important;color:#fff;font-weight:900}
+.ks-minimap{top:calc(98px + env(safe-area-inset-top))!important;width:54px!important;height:54px!important}
+.ks-toast{top:calc(58px + env(safe-area-inset-top))!important;z-index:26!important}
+.ks-feed{top:calc(98px + env(safe-area-inset-top))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;align-items:center!important;max-width:min(52vw,480px)!important;z-index:24!important}
+.ks-feed-row:nth-child(n+3){display:none!important}
+.ks-banner{top:clamp(calc(158px + env(safe-area-inset-top)),34%,260px)!important;z-index:27!important}
+.ks-weapon-wrap{width:84px!important;bottom:calc(88px + env(safe-area-inset-bottom))!important;gap:4px!important}
+.ks-weapon-wrap .ks-weapon-btn{width:76px!important;height:76px!important;min-width:76px!important;min-height:76px!important}
+.ks-weapon-name{display:block!important;max-width:96px!important;font-size:11.5px!important;font-weight:900;line-height:1.15;padding:2px 8px!important;border-radius:999px;background:rgba(11,16,38,.9);border:2px solid rgba(255,255,255,.9);color:#fff;text-align:center;white-space:normal}
+.ks-reserve-btn{min-height:34px!important;padding:2px 8px 2px 4px!important;gap:4px!important}
+.ks-reserve-btn svg{width:18px!important;height:18px!important}
+.ks-reserve-btn b{font-size:8px!important}
+.ks-reserve-btn small{font-size:9.5px!important}
+.ks-coach{display:flex!important;bottom:calc(140px + env(safe-area-inset-bottom))!important;max-width:min(56vw,480px)!important;font-size:13px!important}
+@media (max-height:500px){
+ .ks-feed{top:calc(92px + env(safe-area-inset-top))!important}
+ .ks-banner{top:calc(146px + env(safe-area-inset-top))!important;font-size:clamp(22px,5.5vw,34px)!important}
+ .ks-weapon-wrap{width:76px!important;bottom:calc(80px + env(safe-area-inset-bottom))!important}
+ .ks-weapon-wrap .ks-weapon-btn{width:68px!important;height:68px!important;min-width:68px!important;min-height:68px!important}
+ .ks-minimap{width:48px!important;height:48px!important;top:calc(94px + env(safe-area-inset-top))!important}
+ .ks-coach{bottom:calc(108px + env(safe-area-inset-bottom))!important}
+}
+@media (max-width:620px){
+ .ks-weapon-wrap{width:72px!important;bottom:calc(76px + env(safe-area-inset-bottom))!important}
+ .ks-weapon-wrap .ks-weapon-btn{width:64px!important;height:64px!important;min-width:64px!important;min-height:64px!important}
+ .ks-weapon-name{font-size:10.5px!important;max-width:84px!important}
+ .ks-coach{max-width:74vw!important}
+ .ks-timer{min-width:92px!important}
+}
+@media (orientation:portrait) and (max-width:620px){
+ .ks-feed{left:50%!important;right:auto!important;transform:translateX(-50%)!important;top:calc(112px + env(safe-area-inset-top))!important;max-width:78vw!important}
+ .ks-banner{top:30%!important}
+}
+
+/* ===== DESKTOP TOUCH/BUTTONS final (51/52/56/32/33): ye layer SABSE LAST hai,
+   .ks-root prefix = purane single-class !important rules se zyada specificity ===== */
+.ks-kbd-hint{display:none}
+/* touch hai (phone ya touch-laptop): buttons halke, dabane par poore saaf */
+@media (any-pointer:coarse){
+ .ks-root .ks-steer-btn,.ks-root .ks-pedal,.ks-root .ks-drift-btn,.ks-root .ks-jump-btn,.ks-root .ks-weapon-wrap .ks-weapon-btn,.ks-root .ks-reserve-btn{opacity:.66!important}
+ .ks-root .ks-steer-btn:active,.ks-root .ks-pedal:active,.ks-root .ks-drift-btn:active,.ks-root .ks-jump-btn:active,.ks-root .ks-weapon-wrap .ks-weapon-btn:active,.ks-root .ks-reserve-btn:active{opacity:1!important}
+}
+/* primary touch (tablet): compact, thumb zone neeche */
+@media (pointer:coarse){
+ .ks-root .ks-steer-btn{width:72px!important;height:72px!important;bottom:calc(90px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-drift-btn,.ks-root .ks-jump-btn{width:56px!important;height:56px!important;bottom:calc(80px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{width:92px!important;bottom:calc(78px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap .ks-weapon-btn{width:88px!important;height:88px!important;min-width:88px!important;min-height:88px!important}
+ .ks-root .ks-weapon-name{font-size:10px!important;padding:2px 8px!important}
+ .ks-root .ks-pedal::before{display:none!important}
+ .ks-root .ks-pedal b{margin-top:0!important;font-size:13px!important}
+}
+/* phone landscape: 8 button compact — band top 144px (390h ka 37%),
+   reserve weapon ke bagal me, JUMP usse clear (takraav khatam), naam chip band */
+@media (pointer:coarse) and (max-height:500px) and (max-width:1024px){
+ .ks-root .ks-steer-btn{width:68px!important;height:68px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-steer-l{left:calc(10px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-steer-r{left:calc(86px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-pedal{bottom:calc(10px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-pedal-l{left:calc(164px + env(safe-area-inset-left))!important;right:auto!important;width:104px!important;height:50px!important}
+ .ks-root .ks-pedal-r{right:calc(10px + env(safe-area-inset-right))!important;left:auto!important;width:116px!important;height:54px!important}
+ .ks-root .ks-drift-btn{width:54px!important;height:54px!important;left:calc(164px + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-jump-btn{width:54px!important;height:54px!important;right:calc(210px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{width:76px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;right:calc(10px + env(safe-area-inset-right))!important}
+ .ks-root .ks-weapon-wrap .ks-weapon-btn{width:72px!important;height:72px!important;min-width:72px!important;min-height:72px!important}
+ .ks-root .ks-weapon-name{display:none!important}
+ .ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 8px)!important;left:auto!important;bottom:8px!important;min-width:0!important;min-height:38px!important;max-width:108px!important;padding:3px 8px 3px 4px!important}
+ .ks-root .ks-coach{display:flex!important;bottom:calc(132px + env(safe-area-inset-bottom))!important;max-width:min(46vw,460px)!important}
+}
+/* phone portrait (root rotate hokar landscape frame me hai): wahi compact cluster */
+@media (pointer:coarse) and (orientation:portrait) and (max-width:620px){
+ .ks-root .ks-steer-btn{width:60px!important;height:60px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-steer-l{left:calc(10px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-steer-r{left:calc(78px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-pedal{bottom:calc(10px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-pedal-l{left:calc(146px + env(safe-area-inset-left))!important;right:auto!important;width:88px!important;height:48px!important}
+ .ks-root .ks-pedal-r{right:calc(10px + env(safe-area-inset-right))!important;left:auto!important;width:100px!important;height:52px!important}
+ .ks-root .ks-drift-btn{width:52px!important;height:52px!important;left:calc(146px + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(66px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-jump-btn{width:52px!important;height:52px!important;right:calc(202px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{width:72px!important;bottom:calc(68px + env(safe-area-inset-bottom))!important;right:calc(10px + env(safe-area-inset-right))!important}
+ .ks-root .ks-weapon-wrap .ks-weapon-btn{width:68px!important;height:68px!important;min-width:68px!important;min-height:68px!important}
+ .ks-root .ks-weapon-name{display:none!important}
+ .ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 8px)!important;left:auto!important;bottom:6px!important;min-width:0!important;min-height:36px!important;max-width:104px!important;padding:3px 8px 3px 4px!important}
+ .ks-root .ks-coach{display:flex!important;bottom:calc(132px + env(safe-area-inset-bottom))!important}
+}
+/* desktop (bada screen, mouse, koi touchscreen nahi): touch buttons gayab, keyboard hint.
+   Touch-laptop (any-pointer:coarse) is rule se bahar — wahan buttons dikhte rahenge. */
+@media (pointer:fine) and (hover:hover) and (min-width:768px) and (not (any-pointer:coarse)){ /* desktop touch gap band */
+ .ks-root .ks-steer-btn,.ks-root .ks-pedal,.ks-root .ks-drift-btn,.ks-root .ks-jump-btn,.ks-root .ks-weapon-wrap{display:none!important}
+ .ks-root .ks-kbd-hint{display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:25;pointer-events:none;white-space:nowrap;padding:7px 16px;border-radius:999px;background:rgba(8,32,84,.72);border:2px solid rgba(255,255,255,.75);color:#fff;font-size:13px;font-weight:800;box-shadow:0 5px 16px rgba(4,32,96,.4)}
+ .ks-root .ks-kbd-hint b{color:#F5B921}
+ .ks-root .ks-coach{display:flex!important;bottom:calc(56px + env(safe-area-inset-bottom))!important}
+}
+
+/* ===== Menu/Garage/Result premium clean (29 Dec) ===== */
+.ks-g27-info{display:block;font-size:9.5px;font-weight:700;line-height:1.25;color:#BAE6FD;text-align:center;max-width:100%}
+.ks-g27-card{gap:2px!important}
+.ks-g27-select-loot{font-size:14px!important;line-height:1.25;white-space:normal!important;opacity:.92}
+.ks-g27-select:disabled{cursor:default}
+.ks-podium-kart{position:relative;display:block;width:72px;max-width:92%;margin:0 auto}
+.ks-result29-first .ks-podium-kart{width:88px}
+.ks-podium-kart svg{width:100%;display:block;filter:drop-shadow(0 5px 7px rgba(2,6,24,.45))}
+.ks-podium-kart .ks-result29-rankbadge{right:-4px;bottom:0}
+.ks-level-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:linear-gradient(180deg,#FFD23F,#FF8A00);color:#431407;font-size:9.5px;font-style:normal;font-weight:900;letter-spacing:.06em;vertical-align:2px;white-space:nowrap}
+.ks-result29-menu-confirm{background:linear-gradient(180deg,#F87171,#DC2626)!important;border-color:#FECACA!important}
+@media (max-height:430px){.ks-podium-kart{width:56px}.ks-result29-first .ks-podium-kart{width:68px}.ks-g27-info{font-size:8.5px}}
+
+
+/* ===== 29 Dec fix list final: minimap bada, DRIFT bada, board naam, countdown band, safe-area, signage HUD peeche ===== */
+.ks-hud-top{z-index:45!important}
+.ks-banner-netwarn{top:clamp(calc(300px + env(safe-area-inset-top)),46%,380px)!important} /* banner netwarn se takraye nahi */
+.ks-board{width:176px!important}
+.ks-board-name{flex:1 1 auto!important;min-width:0!important}
+.ks-board-crown{flex:none;display:inline-flex}
+.ks-board-row b{flex:none}
+.ks-minimap{width:78px!important;height:78px!important;right:calc(12px + env(safe-area-inset-right))!important;top:calc(98px + env(safe-area-inset-top))!important}
+.ks-minimap i{width:9px!important;height:9px!important}
+.ks-minimap i.ks-mini-me{width:13px!important;height:13px!important}
+@media (max-height:500px){.ks-minimap{width:64px!important;height:64px!important}}
+.ks-root .ks-drift-btn small{font-size:14px!important;font-weight:900;letter-spacing:.06em}
+.ks-pedal-r small{display:block;font-size:8px;font-weight:900;letter-spacing:.08em;opacity:.9}
+.ks-counting .ks-steer-btn,.ks-counting .ks-pedal,.ks-counting .ks-drift-btn,.ks-counting .ks-jump-btn,.ks-counting .ks-weapon-wrap{pointer-events:none!important;opacity:.45!important}
+.ks-steer-btn.ks-pressed{opacity:1!important;background:rgba(245,185,33,.92)!important;color:#17365D!important;box-shadow:0 0 0 4px rgba(245,185,33,.55),0 6px 18px rgba(4,32,96,.4)!important}
+.ks-banner,.ks-feed,.ks-toast{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right))}
+.ks-feed{left:50%!important;right:auto!important;max-width:min(52vw,480px,calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
+.ks-netwarn{max-width:min(92vw,560px,calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
+.ks-weapon-wrap{right:calc(12px + env(safe-area-inset-right))!important}
+
+/* ===== 29 Dec HUD audit final (sabse last): board contrast/width, centre wrap,
+   coach-countdown, octo chip, tablet + control-size 130% overlap ===== */
+/* leaderboard: halka .38 alpha board safed/bर्फ par dhul jata tha — gehra neela,
+   YOU row sona+navy (purana transparent+yellow !important yahan haarta hai) */
+.ks-root .ks-board{background:rgba(16,58,128,.82)!important;border-color:rgba(255,255,255,.9)!important}
+.ks-root .ks-board-row:nth-child(even){background:rgba(255,255,255,.09)!important}
+.ks-root .ks-board .ks-board-me{background:linear-gradient(180deg,#FDE047,#F5B921)!important;color:#17365D!important;text-shadow:none!important}
+.ks-root .ks-board .ks-board-me .ks-board-name,.ks-root .ks-board .ks-board-me b{color:#17365D!important}
+@media (max-width:700px){.ks-root .ks-board{width:152px!important}}
+@media (max-width:640px){.ks-root .ks-board{width:148px!important}}
+/* centre stack board/icons ke beech hi rahe: crown board me dikhta hai,
+   chhoti screen par status sirf icon (text wrap karke timer neeche dhakelta tha) */
+@media (max-width:900px){
+ .ks-root .ks-crown-chip{display:none!important}
+ .ks-root .ks-hud-centre{flex-wrap:nowrap!important;max-width:max(190px,calc(100vw - 316px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
+}
+@media (max-width:700px){
+ .ks-root .ks-status-chip small{display:none!important}
+ .ks-root .ks-status-chip{gap:5px!important;padding:4px 8px!important}
+}
+/* countdown naam coach ke peeche kata tha — coach GO ke baad hi */
+.ks-root.ks-counting .ks-coach{display:none!important}
+@media (max-width:700px){
+ .ks-root .ks-coach{max-width:min(42vw,300px)!important;font-size:12px!important;padding:6px 12px!important}
+}
+/* octo/beast chip board+speed ke neeche left (pehle bottom:196 board par baithta tha) */
+@media (orientation:landscape){
+ .ks-root .ks-octo-chip{top:calc(224px + env(safe-area-inset-top))!important;bottom:auto!important;left:calc(12px + env(safe-area-inset-left))!important;right:auto!important;transform:none!important;font-size:13px!important;padding:2px 12px 2px 5px!important;max-width:min(46vw,280px)!important}
+ .ks-root .ks-octo-chip img{height:24px!important}
+}
+@media (orientation:landscape) and (max-height:360px){
+ .ks-root .ks-octo-chip{top:calc(210px + env(safe-area-inset-top))!important;font-size:11.5px!important;padding:2px 8px 2px 3px!important;max-width:148px!important;gap:5px!important}
+ .ks-root .ks-octo-chip img{height:20px!important}
+}
+/* banner: lamba text (GIFT Lv3) chhoti screen par kata/wrap na ho */
+.ks-root .ks-banner{max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));margin:0 auto;text-wrap:balance}
+@media (max-width:640px){.ks-root .ks-banner{font-size:clamp(20px,5vw,28px)!important}}
+/* toast 2-line ho to feed/banner neeche sarak jayein, upar chipke nahi */
+@media (max-height:500px){
+ .ks-root:has(.ks-toast) .ks-feed{top:calc(116px + env(safe-area-inset-top))!important}
+ .ks-root:has(.ks-toast) .ks-banner{top:calc(170px + env(safe-area-inset-top))!important}
+ .ks-root:has(.ks-toast) .ks-banner-netwarn{top:clamp(calc(300px + env(safe-area-inset-top)),46%,380px)!important}
+}
+/* 568x320: netwarn/status + banner screen ke andar hi rahein, neeche kate nahi */
+@media (max-height:360px){
+ .ks-root>div[role="status"]:not(.ks-coach){top:calc(214px + env(safe-area-inset-top))!important}
+ .ks-root .ks-banner.ks-banner-netwarn{top:calc(248px + env(safe-area-inset-top))!important;font-size:22px!important}
+}
+/* tablet/tall touch: JUMP steer-r se, weapon-name TURBO pedal se clear */
+@media (pointer:coarse) and (min-height:501px){
+ .ks-root .ks-jump-btn{right:calc(214px + env(safe-area-inset-right))!important}
+ .ks-root .ks-weapon-wrap{bottom:calc(20px + 76px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+}
+/* control-size 70-130%: bagal wale button scale ke hisaab se sarakte hain,
+   100% par purani jagah bilkul wahi (formula 100% = purana number) */
+@media (pointer:coarse) and (max-height:500px) and (max-width:1024px){
+ .ks-root .ks-steer-r{left:calc(18px + 68px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
+ .ks-root .ks-pedal-l,.ks-root .ks-drift-btn{left:calc(28px + 136px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
+ .ks-root .ks-drift-btn{bottom:calc(18px + 50px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-jump-btn{right:calc(18px + 192px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;bottom:calc(14px + 54px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{bottom:calc(18px + 54px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:620px){
+ .ks-root .ks-steer-r{left:calc(18px + 60px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
+ .ks-root .ks-pedal-l,.ks-root .ks-drift-btn{left:calc(26px + 120px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
+ .ks-root .ks-drift-btn{bottom:calc(18px + 48px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-jump-btn{right:calc(18px + 184px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;bottom:calc(16px + 52px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{bottom:calc(16px + 52px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+}
+/* toast/coach pop animation translateX(-50%) kha jata tha — chip right jump karke
+   FPS/minimap par chadhta tha; centre wala pop alag */
+@keyframes ks-pop-c{from{transform:translateX(-50%) scale(.7);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
+.ks-root .ks-toast,.ks-root .ks-coach{animation:ks-pop-c .3s ease}
+@media (max-width:700px){
+ .ks-root .ks-toast{max-width:max(190px,calc(100vw - 336px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important;font-size:13px!important;padding:4px 10px!important}
+ .ks-root .ks-feed{max-width:max(190px,calc(100vw - 336px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
+}
+/* keyboard focus dikhe; reduced-motion par banner/toast/coach hilna band */
+.ks-root button:focus-visible,.ks-root a:focus-visible{outline:3px solid #F5B921!important;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+ .ks-root .ks-banner,.ks-root .ks-toast,.ks-root .ks-feed-row,.ks-root .ks-coach-pulse,.ks-root .ks-timer-low{animation:none!important}
+}
+/* ===== 29 Dec CONTROLS FINAL (Vikash voice): real Smash Karts mobile layout =====
+   LEFT+RIGHT dono bottom-left bade | BRAKE+TURBO dono bottom-right bade pedals |
+   FIRE gol bada TURBO ke upar | DRIFT steer ke upar | JUMP brake ke upar.
+   Pehle: steer 68px, brake 104x50 left-center me, turbo 116x54 — chhote, khelna mushkil.
+   Positions --ks-ctl scale ke hisaab se sarakti hain (70-130% par chipke nahi). */
+.ks-root .ks-steer-btn,.ks-root .ks-pedal,.ks-root .ks-drift-btn,.ks-root .ks-jump-btn,.ks-root .ks-weapon-wrap .ks-weapon-btn,.ks-root .ks-reserve-btn{touch-action:none!important;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.ks-root .ks-steer-btn{transform-origin:bottom left!important;border-radius:24px!important}
+.ks-root .ks-steer-btn svg{width:58%!important;height:58%!important}
+.ks-root .ks-pedal{transform-origin:bottom right!important;border-radius:22px!important;flex-direction:column!important;gap:1px}
+.ks-root .ks-pedal b{font-size:19px!important;font-weight:900;letter-spacing:.04em;margin-top:0!important}
+.ks-root .ks-pedal small{font-size:9px!important}
+.ks-root .ks-drift-btn{transform-origin:bottom left!important}
+.ks-root .ks-jump-btn{transform-origin:bottom right!important}
+@media (any-pointer:coarse){
+ .ks-root .ks-steer-btn,.ks-root .ks-pedal,.ks-root .ks-drift-btn,.ks-root .ks-jump-btn,.ks-root .ks-weapon-wrap .ks-weapon-btn,.ks-root .ks-reserve-btn{opacity:.82!important}
+ .ks-root .ks-steer-btn:active,.ks-root .ks-pedal:active,.ks-root .ks-drift-btn:active,.ks-root .ks-jump-btn:active,.ks-root .ks-weapon-wrap .ks-weapon-btn:active,.ks-root .ks-reserve-btn:active{opacity:1!important}
+}
+/* tablet / tall touch landscape */
+@media (pointer:coarse) and (min-height:501px) and (orientation:landscape){
+ .ks-root .ks-steer-btn{width:92px!important;height:92px!important;bottom:calc(16px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-steer-l{left:calc(16px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-steer-r{left:calc(28px + 92px*var(--ks-ctl,1) + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-pedal{bottom:calc(16px + env(safe-area-inset-bottom))!important;height:84px!important}
+ .ks-root .ks-pedal-r{right:calc(16px + env(safe-area-inset-right))!important;left:auto!important;width:144px!important}
+ .ks-root .ks-pedal-l{right:calc(28px + 144px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;left:auto!important;width:128px!important}
+ .ks-root .ks-drift-btn{width:68px!important;height:68px!important;left:calc(28px + 92px*var(--ks-ctl,1) + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(28px + 92px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-jump-btn{width:68px!important;height:68px!important;right:calc(58px + 174px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(28px + 84px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{width:96px!important;right:calc(16px + env(safe-area-inset-right))!important;bottom:calc(28px + 84px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap .ks-weapon-btn{width:92px!important;height:92px!important;min-width:92px!important;min-height:92px!important}
+ .ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 10px)!important;left:auto!important;bottom:10px!important}
+}
+/* phone landscape (844x390, 667x375, 360h tak): sab bade, HUD se clear */
+@media (max-height:500px) and (max-width:1024px){
+ .ks-root .ks-steer-btn{width:88px!important;height:88px!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-steer-l{left:calc(12px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-steer-r{left:calc(24px + 88px*var(--ks-ctl,1) + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-pedal{bottom:calc(12px + env(safe-area-inset-bottom))!important;height:76px!important}
+ .ks-root .ks-pedal-r{right:calc(12px + env(safe-area-inset-right))!important;left:auto!important;width:132px!important}
+ .ks-root .ks-pedal-l{right:calc(24px + 132px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;left:auto!important;width:118px!important}
+ .ks-root .ks-drift-btn{width:60px!important;height:60px!important;left:calc(24px + 88px*var(--ks-ctl,1) + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(24px + 88px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-jump-btn{width:60px!important;height:60px!important;right:calc(53px + 161px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(24px + 76px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{width:88px!important;right:calc(12px + env(safe-area-inset-right))!important;bottom:calc(24px + 76px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap .ks-weapon-btn{width:84px!important;height:84px!important;min-width:84px!important;min-height:84px!important}
+ .ks-root .ks-weapon-name{display:none!important}
+ .ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 8px)!important;left:auto!important;bottom:8px!important;min-height:38px!important;max-width:108px!important}
+ .ks-root .ks-coach{bottom:calc(158px + env(safe-area-inset-bottom))!important;max-width:min(40vw,420px)!important}
+}
+/* phone portrait (root rotate landscape frame): wahi cluster, thoda chhota */
+@media (orientation:portrait) and (max-width:620px){
+ .ks-root .ks-steer-btn{width:80px!important;height:80px!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-steer-l{left:calc(12px + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-steer-r{left:calc(24px + 80px*var(--ks-ctl,1) + env(safe-area-inset-left))!important;right:auto!important}
+ .ks-root .ks-pedal{bottom:calc(12px + env(safe-area-inset-bottom))!important;height:70px!important}
+ .ks-root .ks-pedal-r{right:calc(12px + env(safe-area-inset-right))!important;left:auto!important;width:122px!important}
+ .ks-root .ks-pedal-l{right:calc(24px + 122px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;left:auto!important;width:108px!important}
+ .ks-root .ks-drift-btn{width:56px!important;height:56px!important;left:calc(24px + 80px*var(--ks-ctl,1) + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(24px + 80px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-jump-btn{width:56px!important;height:56px!important;right:calc(50px + 148px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(24px + 70px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap{width:80px!important;right:calc(12px + env(safe-area-inset-right))!important;bottom:calc(24px + 70px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
+ .ks-root .ks-weapon-wrap .ks-weapon-btn{width:76px!important;height:76px!important;min-width:76px!important;min-height:76px!important}
+ .ks-root .ks-weapon-name{display:none!important}
+ .ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 8px)!important;left:auto!important;bottom:6px!important;min-height:36px!important;max-width:104px!important}
+}
+/* ===== 29 Dec BUTTONS FINAL (Vikash voice, reference gpt-gameplay-1..4) =====
+   LEFT steer left side bada gol, uske NEECHE BRAKE pedal bottom-left.
+   RIGHT steer right side bada gol, uske NEECHE GAS/TURBO pedal bottom-right.
+   FIRE right steer ke bagal (andar ki taraf), thumb ke paas, ooncha nahi.
+   Design apna: navy-gold gol steer, gulabi BRAKE / hara TURBO pedal. */
+.ks-root{--btn-steer:88px;--btn-pedal-w:132px;--btn-pedal-h:62px;--btn-fire:84px;--btn-small:60px;--btn-edge:12px;--btn-center:22px}
+@media (pointer:coarse) and (min-height:501px) and (orientation:landscape){
+ .ks-root{--btn-steer:92px;--btn-pedal-w:144px;--btn-pedal-h:68px;--btn-fire:88px;--btn-small:64px;--btn-edge:16px;--btn-center:26px}
+}
+@media (orientation:portrait) and (max-width:620px){
+ .ks-root{--btn-steer:84px;--btn-pedal-w:124px;--btn-pedal-h:60px;--btn-fire:80px;--btn-small:56px;--btn-edge:12px;--btn-center:20px}
+}
+.ks-root .ks-steer-btn{width:var(--btn-steer)!important;height:var(--btn-steer)!important;border-radius:50%!important;background:radial-gradient(circle at 35% 30%,rgba(64,110,190,.92),rgba(13,32,78,.94) 68%)!important;border:3px solid rgba(245,185,33,.95)!important;color:#fff!important;box-shadow:0 8px 22px rgba(4,32,96,.45),inset 0 2px 0 rgba(255,255,255,.35)!important;bottom:calc(var(--btn-edge) + var(--btn-pedal-h)*var(--ks-ctl,1) + 10px + env(safe-area-inset-bottom))!important}
+.ks-root .ks-steer-l{left:calc(var(--btn-edge) + var(--btn-center)*var(--ks-ctl,1) + env(safe-area-inset-left))!important;right:auto!important;transform-origin:bottom left!important}
+.ks-root .ks-steer-r{right:calc(var(--btn-edge) + var(--btn-center)*var(--ks-ctl,1) + env(safe-area-inset-right))!important;left:auto!important;transform-origin:bottom right!important}
+.ks-root .ks-pedal{width:var(--btn-pedal-w)!important;height:var(--btn-pedal-h)!important;bottom:calc(var(--btn-edge) + env(safe-area-inset-bottom))!important;border-radius:20px!important;border:3px solid rgba(255,255,255,.9)!important;box-shadow:0 8px 20px rgba(4,32,96,.4),inset 0 2px 0 rgba(255,255,255,.45)!important;color:#fff!important}
+.ks-root .ks-pedal-l{left:calc(var(--btn-edge) + env(safe-area-inset-left))!important;right:auto!important;transform-origin:bottom left!important;background:linear-gradient(160deg,rgba(255,122,150,.96),rgba(214,40,80,.96))!important}
+.ks-root .ks-pedal-r{right:calc(var(--btn-edge) + env(safe-area-inset-right))!important;left:auto!important;transform-origin:bottom right!important;background:linear-gradient(160deg,rgba(74,222,128,.96),rgba(22,163,74,.96))!important}
+.ks-root .ks-pedal b{font-size:20px!important}
+.ks-root .ks-drift-btn{width:var(--btn-small)!important;height:var(--btn-small)!important;left:calc(var(--btn-edge) + (var(--btn-center) + var(--btn-steer))*var(--ks-ctl,1) + 12px + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(var(--btn-edge) + var(--btn-pedal-h)*var(--ks-ctl,1) + 10px + env(safe-area-inset-bottom))!important;transform-origin:bottom left!important}
+.ks-root .ks-weapon-wrap{width:var(--btn-fire)!important;right:calc(var(--btn-edge) + (var(--btn-center) + var(--btn-steer))*var(--ks-ctl,1) + 12px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(var(--btn-edge) + var(--btn-pedal-h)*var(--ks-ctl,1) + 10px + env(safe-area-inset-bottom))!important}
+.ks-root .ks-weapon-wrap .ks-weapon-btn{width:var(--btn-fire)!important;height:var(--btn-fire)!important;min-width:var(--btn-fire)!important;min-height:var(--btn-fire)!important;border-radius:50%!important;border:3px solid rgba(245,185,33,.95)!important;box-shadow:0 8px 22px rgba(4,32,96,.45)!important}
+.ks-root .ks-jump-btn{width:var(--btn-small)!important;height:var(--btn-small)!important;right:calc(var(--btn-edge) + (var(--btn-center) + var(--btn-steer))*var(--ks-ctl,1) + 24px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(var(--btn-edge) + (var(--btn-pedal-h) + var(--btn-steer))*var(--ks-ctl,1) + 20px + env(safe-area-inset-bottom))!important;transform-origin:bottom right!important}
+.ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 8px)!important;left:auto!important;bottom:8px!important;min-height:38px!important;max-width:108px!important}
+.ks-root .ks-coach{bottom:calc(var(--btn-edge) + (var(--btn-pedal-h) + var(--btn-steer))*var(--ks-ctl,1) + 24px + env(safe-area-inset-bottom))!important}
+`;
 const SKINS = CHARACTERS.map((c) => ({ name: `${c.name} · ${c.kart}`, color: c.paint, img: "" }));
 const SKIN_PRICES = [0, 150, 200, 250, 300, 400];
 const GARAGE_TABS = ["Karts", "Wheels", "Weapons"] as const;
@@ -149,7 +868,7 @@ type ViewKart = {
   idx: number; name: string; color: string; x: number; z: number; y: number; angle: number;
   hp: number; alive: boolean; kills: number; deaths: number; dmg: number; weapon: Weapon; ammo: number; reserve: Weapon; reserveAmmo: number; lvl: number;
   shield: boolean; boost: boolean; magnet: boolean; drift: boolean; emote: number; speed: number; steer: number; octo: boolean; beast: boolean;
-  vy: number; lateral: number; grounded: boolean; respawn: number;
+  vy: number; lateral: number; grounded: boolean; respawn: number; fireCd: number; octoT: number; beastT: number;
 };
 
 /* v38: har red ? box ek GIFT hai — loot random milta hai (missile/bomb/blaster/...).
@@ -1070,9 +1789,9 @@ function botThink(sim: Sim, k: Kart, dt: number) {
       const d = Math.sqrt(dist2(k.x, k.z, target.x, target.z));
       const ang = Math.atan2(target.z - k.z, target.x - k.x);
       if (Math.random() < 0.06) k.strafe *= -1;
-      const orbit = k.personality === "aggressive" ? 200 : 260;
+      const orbit = k.personality === "aggressive" ? 230 : 295; /* chhote kart ke hisaab se firing doori, chipakna nahi */
       tlvl = target.lvl;
-      if (d > orbit + 60 || target.lvl !== k.lvl) { tx = target.x; tz = target.z; }
+      if (d > orbit + 60 || target.lvl !== k.lvl) { tx = target.x + target.vx * 0.38; tz = target.z + target.vz * 0.38; } /* chase: target ke aage ka point pakdo, peeche-peeche ghumna nahi */
       else if (d < orbit - 70) { tx = k.x - Math.cos(ang) * 200 + Math.cos(ang + Math.PI / 2) * k.strafe * 160; tz = k.z - Math.sin(ang) * 200 + Math.sin(ang + Math.PI / 2) * k.strafe * 160; }
       else { tx = k.x + Math.cos(ang + (Math.PI / 2) * k.strafe) * 220; tz = k.z + Math.sin(ang + (Math.PI / 2) * k.strafe) * 220; }
       /* balance guard: 4s opening grace (player loots first gift unshot) +
@@ -1126,6 +1845,12 @@ function botThink(sim: Sim, k: Kart, dt: number) {
       if (Math.abs(tx - k.x) > Math.abs(tz - k.z)) { tx = cx; tz = cz; } else { tx = cx; tz = cz; }
       break;
     }
+  }
+  /* separation: paas wale kart se halka door — 6 kart ek jagah bhid na karein */
+  for (const o of sim.karts) {
+    if (o.idx === k.idx || !o.alive || Math.abs(o.y - k.y) >= 95) continue;
+    const sx = k.x - o.x, sz = k.z - o.z, sd = Math.hypot(sx, sz);
+    if (sd > 1 && sd < 150) { tx += (sx / sd) * (150 - sd) * 0.9; tz += (sz / sd) * (150 - sd) * 0.9; }
   }
   let dx = tx - k.x, dz = tz - k.z;
   const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
@@ -1293,7 +2018,7 @@ function giveLoot(sim: Sim, k: Kart, kind: PickupKind, tier = 0): string {
       return ` — slots full, converted to +${k.reserveAmmo - before} reserve ammo (${k.reserveAmmo} total)`;
     }
     const healed = healKart(sim, k, 20);
-    return healed > 0 ? ` — slots full, ammo MAX, converted to +${Math.round(healed)} HP` : ` — slots full, ammo & HP MAX, gift wasted`;
+    return healed > 0 ? ` — slots full, ammo MAX, converted to +${Math.round(healed)} HP` : ` — slots full, ammo & HP MAX, gift left for later`;
   }
   /* utility never overwrites weapon/ammo/reserve. 31: pehle se active
      shield/boost par dobara mile toh time JUDTA hai (cap tak), waste nahi;
@@ -1322,7 +2047,7 @@ function swapWeapons(sim: Sim, k: Kart) {
   k.fireCd = Math.max(k.fireCd, 0.15);
   sim.events.push({ k: "swap", x: k.x, z: k.z, a: k.idx, text: `Switched to ${PICK_LABEL[k.weapon]} x${k.ammo}` });
 }
-function applyPickup(sim: Sim, k: Kart, kind: PickupKind) {
+function applyPickup(sim: Sim, k: Kart, kind: PickupKind): boolean { /* true = gift waste hota, box consume mat karo */
   /* v38 GIFT LOOT: har ? box lootne par RANDOM cheez milti hai —
      missile / bomb / blaster / chakra zyada, shield/boost/repair kabhi-kabhi.
      Alag weapon purane ko replace karta hai; same weapon ammo jodta hai;
@@ -1398,9 +2123,10 @@ function applyPickup(sim: Sim, k: Kart, kind: PickupKind) {
     sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `Mystery Box Lv${tier + 1}: ${PICK_LABEL[got]}${ammoTxt}!`, color: GOLD });
     sim.events.push({ k: "banner", text: beast ? "BEAST RIDER! 10s" : `OCTO RIDER! ${tier === 1 ? 10 : 8}s`, color: beast ? "#FF3355" : "#C084FC", a: k.idx });
     sim.events.push({ k: beast ? "beast" : "octo", x: k.x, z: k.z, a: k.idx });
-    return;
+    return false;
   }
   sim.events.push({ k: "pickup", x: k.x, z: k.z, a: k.idx, text: `${comeback ? "Comeback Gift" : "Gift"} Lv${tier + 1} (${LOOT_TIER_HINT[tier]}): ${PICK_LABEL[got]}${ammoTxt}!`, color: PICK_COLOR[got] });
+  return ammoTxt.includes("gift left for later");
 }
 function stepSim(sim: Sim, dt: number) {
   if (sim.phase === "count") {
@@ -1450,11 +2176,13 @@ function stepSim(sim: Sim, dt: number) {
     /* steering smoothing ~0.1s */
     const smA = 1 - Math.exp(-dt / 0.1);
     k.smMx += (inp.mx - k.smMx) * smA; k.smMy += (inp.my - k.smMy) * smA;
-    inp.mx = k.smMx; inp.my = k.smMy;
-    const mag = Math.min(1, Math.hypot(inp.mx, inp.my));
+    /* inp target hai, usey smoothed se overwrite mat karo — guest ka stored
+       input object mutate hota tha aur smoothing feedback ban jata tha */
+    const mag = Math.min(1, Math.hypot(k.smMx, k.smMy));
     const speed = Math.hypot(k.vx, k.vz);
     const surface = surfaceFor(sim.map, k.lvl); /* deck asphalt / tunnel concrete / ground theme */
-    let throttle = 0.85; /* auto-accelerate: kart always moves forward on its own */
+    let throttle = k.bot ? 0.85 : 0.68; /* auto-cruise: bina input gaadi khud tez bhag kar deewar/ladai me nahi ghusti (veer), GAS par poori speed */
+    if (!k.bot && k.unstuckT > 0 && (inp.steer !== 0 || inp.gas || inp.brake)) k.unstuckT = 0; /* player khud chala raha hai — assist uski gaadi kahin aur nahi le jayega (veer bug) */
     if (!k.bot && k.unstuckT > 0) {
       /* atka-ulta assist asal drive: khuli disha (unstuckA) ki taraf chalao —
          disha peeche ho toh REVERSE (ulta) nikalo, nose dheere ghumao.
@@ -1487,7 +2215,7 @@ function stepSim(sim: Sim, dt: number) {
         else throttle = -0.6;
       } else { k.brakeT = 0; throttle = inp.gas ? 1 : 0.88; }
     } else if (mag > 0.12) {
-      const want = Math.atan2(inp.my, inp.mx);
+      const want = Math.atan2(k.smMy, k.smMx);
       const diff = angDiff(want, k.angle);
       const trN = physTurnRate({ mode: "chase", drifting: false, grounded: k.grounded, surface, speed });
       const trD = physTurnRate({ mode: "chase", drifting: true, grounded: k.grounded, surface, speed });
@@ -1496,6 +2224,7 @@ function stepSim(sim: Sim, dt: number) {
       k.angle += turn; k.steer = clamp(diff, -1, 1);
       throttle = Math.abs(diff) > 2.45 ? -0.42 : mag;
     } else { k.smSteer += (0 - k.smSteer) * (1 - Math.exp(-dt / 0.055)); if (Math.abs(k.smSteer) < 0.002) k.smSteer = 0; k.steer = k.smSteer; }
+    k.angle = wrapAngle(k.angle); /* unbounded angle guest clamp par orientation freeze karta tha */
     const drifting = inp.drift && k.grounded && (k.driftT > 0 ? speed > 110 : speed > 170 && (Math.abs(k.steer) > 0.15 || k.bot));
     k.driftBlend += ((drifting ? 1 : 0) - k.driftBlend) * (1 - Math.exp(-dt / 0.13));
     if (k.driftBlend < 0.01 && !drifting) k.driftBlend = 0;
@@ -1543,10 +2272,10 @@ function stepSim(sim: Sim, dt: number) {
        mein pin ho toh sabse khuli disha sample karke wahan shove karo */
     if (!k.bot) {
       if (k.unstuckT > 0) k.unstuckT -= dt;
-      else if (Math.abs(throttle) > 0.4 && sim.elapsed > 2 && k.grounded && Math.hypot(k.x - k.lastX, k.z - k.lastZ) < 40) {
+      else if (Math.abs(throttle) > 0.4 && inp.steer === 0 && sim.elapsed > 2 && k.grounded && Math.hypot(k.x - k.lastX, k.z - k.lastZ) < 40) { /* steer dabaa hai toh ladai hai, atka nahi */
         k.stuckT += dt;
         if (k.stuckT > 0.6) {
-          k.stuckT = 0; k.unstuckT = 0.8; k.stuckN++; k.stuckWin = 10;
+          k.stuckT = 0; k.unstuckT = 0.55; k.stuckN++; k.stuckWin = 10;
           let bestA = k.angle + Math.PI, bestScore = -Infinity;
           for (let i = 0; i < 12; i++) {
             const a = (i / 12) * Math.PI * 2;
@@ -1568,7 +2297,7 @@ function stepSim(sim: Sim, dt: number) {
             if (score > bestScore) { bestScore = score; bestA = a; }
           }
           k.unstuckA = bestA; k.smSteer = 0; k.smMx = 0; k.smMy = 0; /* nose snap nahi — drive-assist ghumayega */
-          k.vx = Math.cos(bestA) * 140; k.vz = Math.sin(bestA) * 140; k.lastX = k.x; k.lastZ = k.z; /* halka shove — 250 par kart phenkta tha (bug 95), asal kaam drive-assist ka hai */
+          k.vx = Math.cos(bestA) * 90; k.vz = Math.sin(bestA) * 90; k.lastX = k.x; k.lastZ = k.z; /* halka shove — 250 par kart phenkta tha (bug 95), asal kaam drive-assist ka hai */
           sim.events.push({ k: "land", x: k.x, z: k.z, a: k.idx });
         }
       } else { k.stuckT = 0; k.lastX = k.x; k.lastZ = k.z; }
@@ -1703,8 +2432,8 @@ function stepSim(sim: Sim, dt: number) {
     if (hit) {
       a.x = hit.a.x; a.z = hit.a.z; a.vx = hit.a.vx; a.vz = hit.a.vz;
       b.x = hit.b.x; b.z = hit.b.z; b.vx = hit.b.vx; b.vz = hit.b.vz;
-      if ((a.boostT > 0 || a.beastT > 0) && hit.impact > (a.beastT > 0 ? 180 : 240) && a.ramCd <= 0) { a.ramCd = 0.9; damage(sim, b, a.beastT > 0 ? DMG.beastRam : DMG.ram, a.idx, hit.nx * (a.beastT > 0 ? 560 : 420), hit.nz * (a.beastT > 0 ? 560 : 420)); }
-      if ((b.boostT > 0 || b.beastT > 0) && hit.impact > (b.beastT > 0 ? 180 : 240) && b.ramCd <= 0) { b.ramCd = 0.9; damage(sim, a, b.beastT > 0 ? DMG.beastRam : DMG.ram, b.idx, -hit.nx * (b.beastT > 0 ? 560 : 420), -hit.nz * (b.beastT > 0 ? 560 : 420)); }
+      if ((a.boostT > 0 || a.beastT > 0) && hit.impact > (a.beastT > 0 ? 180 : 240) && a.ramCd <= 0) { a.ramCd = 0.9; damage(sim, b, a.beastT > 0 ? DMG.beastRam : DMG.ram, a.idx, hit.nx * (a.beastT > 0 ? 400 : 300), hit.nz * (a.beastT > 0 ? 400 : 300)); }
+      if ((b.boostT > 0 || b.beastT > 0) && hit.impact > (b.beastT > 0 ? 180 : 240) && b.ramCd <= 0) { b.ramCd = 0.9; damage(sim, a, b.beastT > 0 ? DMG.beastRam : DMG.ram, b.idx, -hit.nx * (b.beastT > 0 ? 400 : 300), -hit.nz * (b.beastT > 0 ? 400 : 300)); }
     }
   }
   /* kart-kart push ke baad wall re-resolve: bot player ko deewar me dhakele to
@@ -1737,11 +2466,11 @@ function stepSim(sim: Sim, dt: number) {
       }
       if (best) {
         const want = Math.atan2(best.z - p.z, best.x - p.x);
-        p.angle += clamp(angDiff(want, p.angle), -1.9 * dt, 1.9 * dt);
+        p.angle = wrapAngle(p.angle + clamp(angDiff(want, p.angle), -1.9 * dt, 1.9 * dt));
       }
       const sp = Math.min(660, Math.hypot(p.vx, p.vz) + 560 * dt);
       p.vx = Math.cos(p.angle) * sp; p.vz = Math.sin(p.angle) * sp;
-      if (owner && Math.random() < 0.7) sim.events.push({ k: "smoke", x: p.x, z: p.z });
+      if (owner && Math.random() < dt * 16) sim.events.push({ k: "smoke", x: p.x, z: p.z }); /* per-step 0.7 = 42 event/s/rocket tha */
     }
     if (p.kind === "mine") {
       p.x += p.vx * dt; p.z += p.vz * dt;
@@ -1825,9 +2554,11 @@ function stepSim(sim: Sim, dt: number) {
       if (d < PHYS.kartRadius + 38 && d < nearD) { nearD = d; nearK = k; } /* gift box ~70 wide: kart edge + box half */
       if (k.magnetT > 0 && d < 310 && d > 56 && d < magD) { magD = d; magK = k; }
     }
+    if (p.respawnT > 0) { p.respawnT -= dt; continue; } /* waste-hold cooldown: box wahi hai, turant dobara trigger nahi */
     if (nearK) {
-      applyPickup(sim, nearK, p.kind);
-      p.active = false; p.respawnT = p.kind === "surprise" ? 14 : 4 + Math.random() * 2;
+      const wasted = applyPickup(sim, nearK, p.kind);
+      if (wasted) p.respawnT = 3; /* full ammo+HP par box consume nahi, 3s baad phir milega */
+      else { p.active = false; p.respawnT = p.kind === "surprise" ? 14 : 4 + Math.random() * 2; }
     } else if (magK && losClear(sim.map, p.x, p.z, magK.x, magK.z, p.lvl)) {
       /* magnet deewar ke paar / deck-edge se bahar gift nahi kheenchega —
          warna gift hawa mein stranded (y deck ka, jagah ground ki) */
@@ -1971,7 +2702,7 @@ type KartMesh = {
   group: THREE.Group; body: THREE.Group; wheels: THREE.Group[]; frontPivots: THREE.Group[];
   paint: THREE.MeshStandardMaterial[]; paintKey: string; glowMat: THREE.MeshBasicMaterial;
   shield: THREE.Mesh; shadowBlob: THREE.Mesh; flames: THREE.Mesh[]; nameSprite: THREE.Sprite; nameCanvas: HTMLCanvasElement;
-  nameKey: string; nameHp: number; nameMe: boolean; nameColor: string; nameFade: number; nameScale: number; emoteSprite: THREE.Sprite; emoteKey: number; prevY: number; squash: number; pop: number;
+  nameKey: string; nameHp: number; nameDrawT: number; nameMe: boolean; nameColor: string; nameFade: number; nameScale: number; emoteSprite: THREE.Sprite; emoteKey: number; prevY: number; squash: number; pop: number;
   octo: THREE.Group; octoOn: boolean; beast: THREE.Group; beastOn: boolean; normalParts: THREE.Object3D[]; roll: number; pitch: number;
   mounts: Record<Exclude<Weapon, "none">, BuiltWeaponMount>; fireT: number; prevAmmo: number; prevWeapon: Weapon; flashT: number; viewIdx: number;
 };
@@ -2027,12 +2758,12 @@ class Scene3D {
     container.appendChild(this.renderer.domElement);
     this.camera = new THREE.PerspectiveCamera(58, 1, 5, 4500);
     this.scene.background = new THREE.Color(0x79c7ff);
-    { const pmrem = new THREE.PMREMGenerator(this.renderer);
+    if (!mobile) { const pmrem = new THREE.PMREMGenerator(this.renderer);
       this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      this.scene.environmentIntensity = 0.22; pmrem.dispose(); } /* clearcoat showroom reflections */
+      this.scene.environmentIntensity = 0.22; pmrem.dispose(); } /* mobile: IBL har PBR fragment par mehenga — hemi badha kar compensate */
     this.scene.fog = new THREE.Fog(0xcfe9ff, 3400, 6400);
     this.glowTex = radialTexture("rgba(255,255,255,1)", "rgba(255,255,255,0)");
-    const hemi = new THREE.HemisphereLight(0xeaf7ff, 0x8b8fe0, 1.05);
+    const hemi = new THREE.HemisphereLight(0xeaf7ff, 0x8b8fe0, mobile ? 1.3 : 1.05);
     this.scene.add(hemi);
     this.sun = new THREE.DirectionalLight(0xfff6dd, 2.45);
     this.sun.castShadow = !mobile; /* blob shadows keep karts grounded on mobile */
@@ -2041,8 +2772,8 @@ class Scene3D {
     sc.left = -660; sc.right = 660; sc.top = 660; sc.bottom = -660; sc.near = 100; sc.far = 3400;
     this.sun.shadow.bias = -0.0006;
     this.sun.position.set(850, 1500, 520); this.scene.add(this.sun); this.scene.add(this.sun.target);
-    const fill = new THREE.DirectionalLight(0xffffff, 0.24);
-    fill.position.set(-900, 700, -600); this.scene.add(fill);
+    if (!mobile) { const fill = new THREE.DirectionalLight(0xffffff, 0.24);
+    fill.position.set(-900, 700, -600); this.scene.add(fill); } /* mobile: teesri light band */
     this.platform = this.buildArena(); this.arenaObjects=[...this.scene.children].filter(o=>!(o instanceof THREE.Light) && o!==this.themeGroups.desert && o!==this.themeGroups.candy && o!==this.mapGroups.snow && o!==this.mapGroups.desert && o!==this.mapGroups.candy && o!==this.themeDecor.snow && o!==this.themeDecor.desert && o!==this.themeDecor.candy && !this.decorSprites.includes(o as THREE.Sprite)).map(o=>({o,vis:o.visible}));
     { /* premium showcase stage: deep navy, neon horizon, star specks, podium ring */
       const c=document.createElement("canvas"); c.width=1024; c.height=576; const g=c.getContext("2d")!;
@@ -2453,8 +3184,8 @@ class Scene3D {
     ROADS[id].forEach(([rcx, rcz, rw, rd], i) => {
       const cx = rcx * ARENA_SCALE, cz = rcz * ARENA_SCALE, w = rw * ARENA_SCALE, d = rd * ARENA_SCALE;
       const alongX = w >= d;
-      const strip = buildRoadStrip(alongX ? w : d, alongX ? d : w,
-        { kerbs: false, tint: id === "desert" ? "#33261E" : id === "candy" ? "#2B1E2B" : "#20242F" });
+      const strip = buildRoadStrip(alongX ? w : d, (alongX ? d : w) * 1.35,
+        { kerbs: true, kerbH: 4, tint: id === "desert" ? "#33261E" : id === "candy" ? "#2B1E2B" : "#20242F" }); /* 29 Dec: sadak 35% chaudi + laal-safed kerb kinare — rasta ek nazar me saaf */
       strip.position.set(cx, 0.25 + i * 0.06, cz); /* pehle 6.6+ tha: kart road ke andar dhansa dikhta tha */
       strip.rotation.y = alongX ? Math.PI / 2 : 0;
       G.add(strip);
@@ -2477,20 +3208,14 @@ class Scene3D {
         return;
       }
       if (b.l === 1) {
-        placements.push({ kind: "tyres", x: b.x, z: b.z, y: topY, scale: 0.6, variant: i });
-        placements.push({ kind: "cone", x: b.x + b.w / 2 - 42, z: b.z + b.d / 2 - 42, y: topY, scale: 0.55, variant: i });
+        placements.push({ kind: "tyres", x: b.x, z: b.z, y: topY, scale: 0.55, variant: i }); /* 29 Dec: deck cone hata — clutter kam */
         return;
       }
-      const kind = i % 3 === 0 ? "landmark" : i % 3 === 1 ? "tree" : "lamp";
-      placements.push({ kind, x: b.x, z: b.z, y: topY, scale: kind === "tree" ? 0.38 : kind === "landmark" ? 0.34 : 0.44, variant: kind === "landmark" ? lmCount++ : i, rotY: Math.atan2(-b.x, -b.z) });
+      if (i % 2 === 1) return; /* 29 Dec: aadhe block khaali — map saaf, raste par dhyaan */
+      const kind = i % 4 === 0 ? "landmark" : "tree"; /* lamp hata diya */
+      placements.push({ kind, x: b.x, z: b.z, y: topY, scale: kind === "tree" ? 0.34 : 0.3, variant: kind === "landmark" ? lmCount++ : i, rotY: Math.atan2(-b.x, -b.z) });
     });
-    m.spawns.forEach(([sx, sz], i) => {
-      /* cone spawn ke SIDE mein (centre-drive-line ke perpendicular + halka
-         peeche): purana diagonal offset side-spawns par drive line par
-         padta tha (perp sirf ~45) — kart cone ke andar se guzarta tha */
-      const dl = Math.hypot(sx, sz) || 1, ox = sx / dl, oz = sz / dl;
-      placements.push({ kind: "cone", x: sx - oz * 118 + ox * 26, z: sz + ox * 118 + oz * 26, scale: 0.52, variant: i });
-    });
+    /* 29 Dec: spawn cone hataye — spawn pad hi kaafi hai, clutter kam */
     for (const sg of m.segs) {
       /* sirf flyover ramp: tramp ke low end (y=TUN_Y) par arch top ~185 tak
          jaakar ground floor phod deta tha, aur tunnel mouth par entrance
@@ -2747,12 +3472,15 @@ class Scene3D {
     this.mergeStatic(body, { keep: bodyKeep, category: (m) => (m.name === "driver" ? "driver" : ""), keepMats: new Set<THREE.Material>([paint, paintDark, wheelMat]) });
     normalParts = body.children.filter((o) => o !== octo && o !== beast && !Object.values(mounts).some((m) => m.group === o));
     this.scene.add(group);
-    return { group, body, wheels, frontPivots, paint: [paint, paintDark, wheelMat], paintKey: color, glowMat, shield, shadowBlob, flames, nameSprite, nameCanvas, nameKey: "", nameHp: -1, nameMe: false, nameColor: "", nameFade: 1, nameScale: 35, emoteSprite, emoteKey: -2, prevY: 0, squash: 0, pop: 0, octo, octoOn: false, beast, beastOn: false, normalParts, roll: 0, pitch: 0, mounts, fireT: 0, prevAmmo: 0, prevWeapon: "none", flashT: 0, viewIdx: -1 };
+    return { group, body, wheels, frontPivots, paint: [paint, paintDark, wheelMat], paintKey: color, glowMat, shield, shadowBlob, flames, nameSprite, nameCanvas, nameKey: "", nameHp: -1, nameDrawT: -9, nameMe: false, nameColor: "", nameFade: 1, nameScale: 35, emoteSprite, emoteKey: -2, prevY: 0, squash: 0, pop: 0, octo, octoOn: false, beast, beastOn: false, normalParts, roll: 0, pitch: 0, mounts, fireT: 0, prevAmmo: 0, prevWeapon: "none", flashT: 0, viewIdx: -1 };
   }
   drawName(km: KartMesh, name: string, hp: number, color: string, me: boolean, beast = false) {
     const hpBucket = Math.round(hp); /* HP number stale band: pehle /3 bucket, number 1-2 purana dikhta tha */
     const key = beast ? `BEAST|${name}` : name;
     if (key === km.nameKey && hpBucket === km.nameHp && me === km.nameMe && color === km.nameColor) return;
+    /* sirf HP badla ho toh canvas redraw+texture upload 4Hz tak rok — regen par har frame 6 canvas upload hote the */
+    if (key === km.nameKey && me === km.nameMe && color === km.nameColor && this.time - km.nameDrawT < 0.22) return;
+    km.nameDrawT = this.time;
     km.nameKey = key; km.nameHp = hpBucket; km.nameMe = me; km.nameColor = color;
     const g = km.nameCanvas.getContext("2d")!;
     g.clearRect(0, 0, 320, 84);
@@ -2929,7 +3657,7 @@ class Scene3D {
     if (tier === this.qualityTier) return;
     const prevShadowOn = this.renderer.shadowMap.enabled, prevShadowType = this.renderer.shadowMap.type;
     this.qualityTier = tier;
-    this.pixelRatio = Math.min(this.basePixelRatio, (this.mobile ? [1.75, 1.5, 1.25, 1.0] : [2, 1.75, 1.5, 1.25])[tier]);
+    this.pixelRatio = Math.min(this.basePixelRatio, (this.mobile ? [1.35, 1.35, 1.25, 1.0] : [2, 1.75, 1.5, 1.25])[tier] /* mobile match me DPR 1.35 se upar kabhi nahi: shaant pal me upgrade, ladai me tank */);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.particleScale = [1, 0.65, 0.4, 0.25][tier];
     /* shadows: desktop 1024 soft -> 512 PCF -> off; mobile blob shadows only, hamesha off */
@@ -2983,6 +3711,20 @@ class Scene3D {
     } else this.qUpStreak = 0;
     return false;
   }
+  /* respawn/spawn/death-cam switch: camera turant kart ke peeche, purana
+     pull/drop/lift/velocity/reverse state saaf — warna camera arena paar
+     lerp karke deewaar-pul ke andar se guzarta tha */
+  snapCamera(x: number, y: number, z: number, angle: number) {
+    this.camHeading = angle;
+    this.camPos.set(
+      clamp(x - Math.cos(angle) * CAMERA_CLOSE.spawnDist, -HALF + 55, HALF - 55),
+      y + 150,
+      clamp(z - Math.sin(angle) * CAMERA_CLOSE.spawnDist, -HALF + 55, HALF - 55));
+    this.camPull = 0; this.camDrop = 0; this.camLiftY = 0;
+    this.camPullHold = 0; this.camDropHold = 0; this.camReverse = 0;
+    this.camVelX = 0; this.camVelZ = 0; this.camPrevOk = false; this.shake = 0;
+  }
+  private camFocusIdx = -1;
   resize(w: number, h: number) {
     this.viewW = w; this.viewH = h;
     this.renderer.setSize(w, h);
@@ -3058,7 +3800,7 @@ class Scene3D {
         }
       }
       km.pop = Math.max(0, km.pop - dt * 3.2);
-      if (opts.menu && i === 0) km.group.scale.set(1.22, 1.14, 1.18); else km.group.scale.setScalar(1.08 * (1 + km.pop * 0.08)); /* kart bada: 0.94 phone par chhota lagta tha, ab ~15% bada screen par */
+      if (opts.menu && i === 0) km.group.scale.set(1.22, 1.14, 1.18); else km.group.scale.setScalar(0.82 * (1 + km.pop * 0.08)); /* 29 Dec: driver+gaadi chhote (1.08->0.82, ~109x160) — map phaila lage, bhid nahi; menu kart alag bada rehta hai */
       km.group.position.set(v.x, v.y + (opts.menu && i === 0 ? 10 + Math.sin(this.time * 2.1) * 3.5 : 2), v.z); /* +2: wheel bottom road surface par, andar nahi */
       km.group.rotation.y = opts.menu && i === 0 ? -0.44 + Math.sin(this.time * 0.5) * 0.36 : Math.atan2(Math.cos(v.angle), Math.sin(v.angle)); /* demo2 jaisa 3/4 front pose, dheere oscillate — face+emblem+side sab dikhe */
       const sq = 1 - km.squash * 0.22;
@@ -3146,12 +3888,15 @@ class Scene3D {
         (this.rangeRing.material as THREE.MeshBasicMaterial).opacity = 0.42 + Math.sin(this.time * 6) * 0.16;
       }
     }
+    let blobDirty = false;
     for (let i = 0; i < picks.length; i++) {
       const p = picks[i];
       const slot = this.pickups[i];
       if (!slot) continue;
-      slot.group.visible = p.active && !opts.menu && (!meNow || dist2(p.x, p.z, meNow.x, meNow.z) < 1900 ** 2); /* distance cull */
-      if (!slot.group.visible) { this.blobM.makeScale(0, 0, 0); this.pickupBlobs.setMatrixAt(i, this.blobM); this.pickupBlobs.instanceMatrix.needsUpdate = true; }
+      const pd2 = meNow ? dist2(p.x, p.z, meNow.x, meNow.z) : 0;
+      slot.group.visible = p.active && !opts.menu && pd2 < 1250 ** 2; /* cull 1900->1250: centre se saare ~60 gift draw hote the */
+      slot.ring.visible = pd2 < 750 ** 2; slot.glow.visible = pd2 < 750 ** 2 && this.qualityTier < 2;
+      if (!slot.group.visible) { this.blobM.makeScale(0, 0, 0); this.pickupBlobs.setMatrixAt(i, this.blobM); blobDirty = true; }
       if (!p.active) continue;
       if (slot.kind !== p.kind) {
         slot.kind = p.kind;
@@ -3164,12 +3909,13 @@ class Scene3D {
       }
       slot.group.position.set(p.x, p.y, p.z); /* gift apne level ki unchaai par */
       this.blobM.compose(this.tmpA.set(p.x, p.y + 2.5, p.z), this.blobQ, this.tmpB.set(1.15, 1.15, 1));
-      this.pickupBlobs.setMatrixAt(i, this.blobM); this.pickupBlobs.instanceMatrix.needsUpdate = true;
+      this.pickupBlobs.setMatrixAt(i, this.blobM); blobDirty = true;
       slot.holder.position.y = GIFT_HOLDER_Y + Math.sin(this.time * 3 + i * 1.3) * 7;
       slot.holder.rotation.y += dt * 2.1;
       const rs = 1 + Math.sin(this.time * 4 + i) * 0.13;
       slot.ring.scale.set(rs, rs, 1);
     }
+    if (blobDirty) this.pickupBlobs.instanceMatrix.needsUpdate = true; /* per-gift upload ki jagah frame me ek baar */
     for (let i = 0; i < this.projPool.length; i++) {
       const slot = this.projPool[i];
       const p = projs[i];
@@ -3177,7 +3923,7 @@ class Scene3D {
       if (!p) continue;
       let part = slot.parts[p.kind];
       if (!part) { part = buildProjectile(p.kind); slot.parts[p.kind] = part; slot.group.add(part.group); }
-      for (const [kind, q] of Object.entries(slot.parts)) if (q) q.group.visible = kind === p.kind;
+      for (const kind in slot.parts) { const q = slot.parts[kind as ProjView["kind"]]; if (q) q.group.visible = kind === p.kind; }
       part.update(this.time, 1);
       slot.group.scale.setScalar(p.kind === "mine" ? 0.8 : p.kind === "bullet" ? 1.55 : 0.95); /* goli saaf dikhe */
       slot.group.position.set(p.x, p.y, p.z); /* mine apne floor par — tunnel mein bhi wahi unchaai */
@@ -3237,6 +3983,9 @@ class Scene3D {
     const killerKart = opts.focusIdx != null && opts.focusIdx !== opts.myIdx ? view[opts.focusIdx] : undefined;
     const me = ownKart && !ownKart.alive && killerKart?.alive ? killerKart : ownKart;
     const deathCam = me !== ownKart;
+    if (!opts.menu && me && this.camFocusIdx !== -1 && this.camFocusIdx !== me.idx)
+      this.snapCamera(me.x, me.y, me.z, me.angle); /* focus badla: lerp nahi, snap */
+    if (me) this.camFocusIdx = me.idx;
     if (this.topView) { /* map demo: poora arena upar se */
       this.camera.position.set(0, 3900, 1); this.camera.lookAt(0, 0, 0);
       this.renderer.render(this.scene, this.camera); return;
@@ -3264,9 +4013,11 @@ class Scene3D {
          kart screen kinare par. Teleport (respawn) par estimate reset —
          respawn snap camPos/camHeading bahar se set hota hai, waisa hi. */
       if (this.camPrevOk && dt > 0.001) {
-        const dvx = (me.x - this.camPrevX) / dt, dvz = (me.z - this.camPrevZ) / dt;
-        if (Math.hypot(dvx, dvz) > 900) { this.camVelX = 0; this.camVelZ = 0; this.camLiftY = 0; this.camPullHold = 0; this.camDropHold = 0; this.camReverse = 0; } /* respawn/teleport: purana lift nayi jagah camera uncha na rakhe */
-        else { const vk = 1 - Math.exp(-dt / 0.08); this.camVelX += (dvx - this.camVelX) * vk; this.camVelZ += (dvz - this.camVelZ) * vk; }
+        let dvx = (me.x - this.camPrevX) / dt, dvz = (me.z - this.camPrevZ) / dt;
+        const dvM = Math.hypot(dvx, dvz);
+        if (Math.hypot(me.x - this.camPrevX, me.z - this.camPrevZ) > 180) { this.camVelX = 0; this.camVelZ = 0; this.camLiftY = 0; this.camPullHold = 0; this.camDropHold = 0; this.camReverse = 0; } /* teleport displacement se: speed threshold ladai ke knockback par bhi false-fire karta tha */
+        else { if (dvM > 700) { dvx *= 700 / dvM; dvz *= 700 / dvM; } /* guest snapshot jitter velocity spike nahi banega */
+          const vk = 1 - Math.exp(-dt / 0.12); this.camVelX += (dvx - this.camVelX) * vk; this.camVelZ += (dvz - this.camVelZ) * vk; }
       }
       this.camPrevX = me.x; this.camPrevZ = me.z; this.camPrevOk = true;
       const velSpeed = Math.hypot(this.camVelX, this.camVelZ);
@@ -3278,18 +4029,18 @@ class Scene3D {
          reverse me peeche kuch dikhta hi nahi tha. Blend dheere (tau
          0.35s) — ekdum flip nahi; aage badhte hi wapas peeche. */
       const velFwd0 = this.camVelX * Math.cos(me.angle) + this.camVelZ * Math.sin(me.angle);
-      const revWant = !deathCam && opts.countT <= 0 && me.alive ? clamp((-velFwd0 - 45) / 90, 0, 1) : 0;
+      const revWant = !deathCam && opts.countT <= 0 && me.alive ? clamp((-velFwd0 - 90) / 70, 0, 1) * 0.65 : 0; /* knockback se peeche dhakka reverse-camera nahi ghumayega (veer perception), blend cap 0.65 */
       this.camReverse += (revWant - this.camReverse) * (1 - Math.exp(-dt / 0.35));
       if (this.camReverse < 0.01 && revWant === 0) this.camReverse = 0;
       let headTarget = me.angle + Math.PI * this.camReverse;
       if (velSpeed > 150 && opts.countT <= 0 && this.camReverse < 0.05) {
         const slip = angDiff(Math.atan2(this.camVelZ, this.camVelX), me.angle);
-        if (Math.abs(slip) < 1.0) headTarget = me.angle + clamp(slip, -0.55, 0.55) * (me.drift ? 0.5 : 0.22);
+        if (Math.abs(slip) < 1.0) headTarget = me.angle + clamp(slip, -0.35, 0.35) * (me.drift ? 0.3 : 0.12);
       }
       const headErr = angDiff(headTarget, this.camHeading);
       /* tau adaptive: bada error/drift = tez pakdo (0.032), seedha = naram */
       const camTau = opts.countT > 0 ? 0.2
-        : clamp(0.075 - Math.min(0.04, Math.abs(headErr) * 0.09) - (me.drift ? 0.015 : 0), 0.032, 0.075);
+        : clamp(0.085 - Math.min(0.03, Math.abs(headErr) * 0.09) - (me.drift ? 0.01 : 0), 0.055, 0.085) /* tau floor: duniya kart ke chaaron or whip nahi karegi */;
       this.camHeading += headErr * (1 - Math.exp(-dt / camTau));
       const speed01 = clamp(me.speed / 380, 0, 1.4);
       const aspect = this.viewW / Math.max(1, this.viewH);
@@ -3298,9 +4049,9 @@ class Scene3D {
          neeche+paas (roof fade hai, deewar ke peeche se bhi kart dikhega) */
       const inTunnel = me.y < -60;
       /* hard turn/drift me thoda peeche bhi — kart kinare par nahi chipakta */
-      const turnBack = opts.countT > 0 ? 0 : (me.drift ? 24 : 0) + Math.min(36, Math.abs(headErr) * 55);
-      const dist = ((inTunnel ? CAMERA_CLOSE.tunnelDist : opts.countT > 0 ? CAMERA_CLOSE.countDist : CAMERA_CLOSE.dist + speed01 * 34) + turnBack) * camScale;
-      const height = (inTunnel ? CAMERA_CLOSE.tunnelHeight : opts.countT > 0 ? CAMERA_CLOSE.countHeight : CAMERA_CLOSE.height + speed01 * 12) * (aspect < 1.55 ? 1.08 : 1);
+      const turnBack = opts.countT > 0 ? 0 : (me.drift ? 14 : 0) + Math.min(22, Math.abs(headErr) * 40);
+      const dist = ((inTunnel ? CAMERA_CLOSE.tunnelDist : opts.countT > 0 ? CAMERA_CLOSE.countDist : CAMERA_CLOSE.dist + speed01 * 26) + turnBack + (me.beast ? 34 : me.octo ? 20 : 0)) * camScale;
+      const height = (inTunnel ? CAMERA_CLOSE.tunnelHeight : opts.countT > 0 ? CAMERA_CLOSE.countHeight : CAMERA_CLOSE.height + speed01 * 10) * (aspect < 1.55 ? 1.05 : 1);
       /* desired kart ki aane wali jagah ke peeche (velocity lead ~0.09s,
          cap 48) — lerp lag tez speed par kart ko kinare nahi dhakelta */
       const leadK = velSpeed > 1 ? Math.min(0.09, 48 / velSpeed) : 0;
@@ -3313,9 +4064,9 @@ class Scene3D {
          drift me nazar slide ki taraf, kart horizontally centre ke paas */
       const hCos = Math.cos(this.camHeading), hSin = Math.sin(this.camHeading);
       const velFwd = this.camVelX * hCos + this.camVelZ * hSin;
-      let lookPerpX = (this.camVelX - hCos * velFwd) * 0.22, lookPerpZ = (this.camVelZ - hSin * velFwd) * 0.22;
+      let lookPerpX = (this.camVelX - hCos * velFwd) * 0.12, lookPerpZ = (this.camVelZ - hSin * velFwd) * 0.12;
       const lookPerpM = Math.hypot(lookPerpX, lookPerpZ);
-      if (lookPerpM > 70) { lookPerpX *= 70 / lookPerpM; lookPerpZ *= 70 / lookPerpM; }
+      if (lookPerpM > 35) { lookPerpX *= 35 / lookPerpM; lookPerpZ *= 35 / lookPerpM; }
       /* camera arena ke ANDAR hi: pehle ±(HALF+300) tak jaakar perimeter
          wall/banner ke PEECHE khada ho jata tha (spawn/respawn par bhi) —
          wall foreground me ghus jaati thi. Clamp se dist ghate toh height
@@ -3352,6 +4103,15 @@ class Scene3D {
         const signRot = Math.atan2(-signB.x, -signB.z), signCos = Math.cos(signRot), signSin = Math.sin(signRot);
         let deckHit = -1, solidHit = -1, solidTop = -Infinity;
         const perpX = -Math.sin(this.camHeading), perpZ = Math.cos(this.camHeading);
+        /* broadphase: camera->kart segment (~300u) ke bbox se bahar wale
+           block/wall/pillar har sample par check nahi hote — result wahi,
+           CPU kam (168 sample x saare occluder pehle) */
+        const segMinX = Math.min(this.camPos.x, tx) - 130, segMaxX = Math.max(this.camPos.x, tx) + 130;
+        const segMinZ = Math.min(this.camPos.z, tz) - 130, segMaxZ = Math.max(this.camPos.z, tz) + 130;
+        const occBlocks = mdef.blocks.filter((b) => b.x + b.w / 2 > segMinX && b.x - b.w / 2 < segMaxX && b.z + b.d / 2 > segMinZ && b.z - b.d / 2 < segMaxZ);
+        const occWalls = mdef.walls.filter((w) => w.x + w.w / 2 > segMinX && w.x - w.w / 2 < segMaxX && w.z + w.d / 2 > segMinZ && w.z - w.d / 2 < segMaxZ);
+        const occPillars = occ.pillars.filter(([qx, qz]) => qx > segMinX && qx < segMaxX && qz > segMinZ && qz < segMaxZ);
+        const camDistPre = Math.hypot(tx - this.camPos.x, tz - this.camPos.z) || 1;
         for (const lat of [0, -52, 52]) {
         for (let i = 0; i <= 55; i++) { /* 56 step: hit quantization aadhi — pull target ke chhote jhatke kam */
           const t = i / 56;
@@ -3360,23 +4120,24 @@ class Scene3D {
           const pz = this.camPos.z + (tz - this.camPos.z) * t + perpZ * lat * (1 - t);
           let kind: "" | "deck" | "solid" = "", top = -Infinity;
           for (const sg of mdef.segs) {
-            if (sg.k === "deck" && py > DECK_Y - 58 && py < DECK_Y + 52 && inSeg(sg, px, pz, 26)) { kind = "deck"; break; }
+            if (sg.k === "deck" && py > DECK_Y - 46 && py < DECK_Y + 52 && (1 - t) * camDistPre > 140 && inSeg(sg, px, pz, 26)) { kind = "deck"; break; } /* slab+beam band hi, kart ki apni deck (140u zone) occluder nahi — warna flyover par camera hamesha min-dist par atka tha */
             if (sg.k === "tunnel" && py > -24 && py < 16 && inSeg(sg, px, pz, 44)) { kind = "deck"; break; }
-            if ((sg.k === "framp" || sg.k === "tramp") && inSeg(sg, px, pz, 30) && Math.abs(py - segY(sg, px, pz)) < 64) { kind = "solid"; top = segY(sg, px, pz) + 70; break; }
+            if ((sg.k === "framp" || sg.k === "tramp") && inSeg(sg, px, pz, 30) && (1 - t) * camDistPre > 140 && py > segY(sg, px, pz) - 18 && py < segY(sg, px, pz) + 30) { kind = "solid"; top = segY(sg, px, pz) + 46; break; } /* ramp slab hi, upar ki hawa nahi */
           }
-          if (!kind) for (const b of mdef.blocks) {
+          if (!kind) for (const b of occBlocks) {
             const base = lvlY(b.l);
-            const propHalf = b.l === 1 ? Math.max(b.w, b.d) / 2 : 115;
             if (py > base - 6 && py < base + 112 && Math.abs(px - b.x) < b.w / 2 + 8 && Math.abs(pz - b.z) < b.d / 2 + 8) { kind = "solid"; top = base + 95; break; }
-            if (py >= base + 100 && py < base + 292 && Math.abs(px - b.x) < propHalf && Math.abs(pz - b.z) < propHalf) { kind = "solid"; top = base + 290; break; }
+            /* prop box asal size ka: pehle half=115/top+290 har block par tha
+               (tunnel block par prop hai hi nahi) — bina wajah lift/pull */
+            if (b.l !== 2 && py >= base + 100 && py < base + 248 && Math.abs(px - b.x) < 62 && Math.abs(pz - b.z) < 62) { kind = "solid"; top = base + 245; break; }
           }
-          if (!kind) for (const w of mdef.walls) {
+          if (!kind) for (const w of occWalls) {
             const base = w.l === 1 ? DECK_Y : w.l === 2 ? TUN_Y : w.l === 3 ? 0 : w.l === 4 ? TUN_Y : 0;
             const wTop = w.l === 1 ? DECK_Y + 52 : w.l === 2 ? TUN_Y + 160 : w.l === 3 ? DECK_Y + 52 : w.l === 4 ? 16 : 102;
             if (py > base - 6 && py < wTop && Math.abs(px - w.x) < w.w / 2 + 8 && Math.abs(pz - w.z) < w.d / 2 + 8) { kind = "solid"; top = wTop; break; }
           }
           /* deck pillars: 48 wide, cap 76 (y116..132) — pehle list me the hi nahi */
-          if (!kind && py < 140) for (const [qx, qz] of occ.pillars) {
+          if (!kind && py < 140) for (const [qx, qz] of occPillars) {
             const half = py > 110 ? 46 : 32;
             if (Math.abs(px - qx) < half && Math.abs(pz - qz) < half) { kind = "solid"; top = 132; break; }
           }
@@ -3441,8 +4202,8 @@ class Scene3D {
             } else if (pl.kind === "banner") { /* panel 510 wide, scale .85 */
               const c = Math.cos(pl.rotY ?? 0), s = Math.sin(pl.rotY ?? 0);
               const lx = dx * c - dz * s, lz = dx * s + dz * c;
-              if ((Math.abs(lx) < 264 && Math.abs(lz) < 18 && py > 125 && py < 270) ||
-                  (Math.abs(Math.abs(lx) - 255) < 18 && Math.abs(lz) < 18 && py < 270)) { kind = "solid"; top = 270; break; }
+              if ((Math.abs(lx) < 216 && Math.abs(lz) < 18 && py > 107 && py < 215) ||
+                  (Math.abs(Math.abs(lx) - 216) < 18 && Math.abs(lz) < 18 && py < 215)) { kind = "solid"; top = 215; break; } /* asal scale 0.72 dims */
             } else if (py < 108 && d2 < 48 * 48) { kind = "solid"; top = 108; break; } /* tyres/cone */
           }
           /* dusra kart view block kare toh woh bhi occluder hai: camera
@@ -3467,7 +4228,19 @@ class Scene3D {
         const camDistNow = Math.hypot(tx - this.camPos.x, tz - this.camPos.z) || 1;
         const occD = cameraOcclusion(deckHit, camDistNow, me.y, "deck");
         const occS = cameraOcclusion(solidHit, camDistNow, me.y, "solid");
-        const fTarget = Math.max(occD.pull, occS.pull), dropTarget = occD.drop;
+        let fTarget = Math.max(occD.pull, occS.pull); const dropTarget = occD.drop;
+        let camMinNow = CAM_MIN_DIST;
+        /* LOS solve: pull cap (130) par ruk gaya aur lift se bhi sight-line
+           nahi khulti (occluder kart ke bahut paas) toh camera thoda aur
+           paas (min 88) — 7 second deewaar dekhne se brief crop behtar */
+        if (solidHit >= 0 && solidHit + Math.min(0.07, 18 / camDistNow) > 1 - CAM_MIN_DIST / camDistNow) {
+          const occDistFromKart = Math.max(20, (1 - solidHit) * camDistNow);
+          const reqLiftY = ty + (solidTop + 16 - ty) * (CAM_MIN_DIST / occDistFromKart);
+          if (reqLiftY > me.y + 380) {
+            fTarget = Math.max(fTarget, Math.min(solidHit + Math.min(0.07, 18 / camDistNow), 1 - 88 / camDistNow));
+            camMinNow = 88; /* min-dist guarantee bhi is frame 88 manegi, warna woh camera wapas deewaar peeche dhakel degi */
+          }
+        }
         /* pull-in/drop-in INSTANT, release smooth (bug8): purana exp glide
            (tau 32/45ms) transition ke dauraan camera ko occluder ke
            peeche/andar chhod deta tha — wall ek pal poori screen par dikhti
@@ -3483,10 +4256,11 @@ class Scene3D {
            turant release shuru karta hai. */
         if (fTarget > this.camPull) {
           this.camPullHold = 0;
-          /* pull-in rate-limit (6/s): pehle ek hi frame me teleport hota
-             tha — wahi jhatka. Ab ~3 frame me smooth andar, wall-flash
-             bhi nahi (0.3 pull = 50ms). */
-          this.camPull = Math.min(fTarget, this.camPull + 6 * dt);
+          /* pull-in INSTANT: rate-limit (6/s) par 20fps me pull sirf
+             0.3/frame badhta tha — 2-3 frame camera deewaar ke peeche,
+             poori screen purple (snow video 0:40-0:45). fTarget khud
+             har frame dheere badalta hai, isliye pin smooth rehta hai. */
+          this.camPull = fTarget;
         } else if (fTarget < this.camPull - 0.004) {
           this.camPullHold += dt;
           if (this.camPullHold > 0.1 || this.camPull - fTarget > 0.18)
@@ -3494,7 +4268,7 @@ class Scene3D {
         } else this.camPullHold = 0;
         if (dropTarget > this.camDrop) {
           this.camDropHold = 0;
-          this.camDrop = Math.min(dropTarget, this.camDrop + 7 * dt); /* drop bhi jhatke se nahi */
+          this.camDrop = dropTarget; /* drop instant: rate-limit par camera deck slab ke andar dikhta tha */
         } else if (dropTarget < this.camDrop - 0.01) {
           this.camDropHold += dt;
           if (this.camDropHold > 0.08) this.camDrop += (dropTarget - this.camDrop) * (1 - Math.exp(-3.4 * dt));
@@ -3516,10 +4290,10 @@ class Scene3D {
            tau 90ms smooth, taaki pull pura hote hi camera ek frame me
            neeche na gire. Deck-drop chal raha ho toh drop hi jeetega. */
         const liftWant = solidHit >= 0 && this.camDrop < 0.5 && solidTop > this.renderPos.y + 8 &&
-          solidHit + 0.07 > 1 - CAM_MIN_DIST / camDistNow
+          solidHit >= 1 - CAM_MIN_DIST / camDistNow - 0.001 /* pull se paar ho gaya toh lift nahi (bina wajah uncha camera) */
           ? Math.min(solidTop + 16, me.y + 460) : 0;
         this.camLiftY = Math.min(this.camLiftY, me.y + 460);
-        if (liftWant > this.camLiftY) this.camLiftY = Math.min(liftWant, this.camLiftY + 1500 * dt); /* lift smooth, ek frame me upar nahi kudta */
+        if (liftWant > this.camLiftY) this.camLiftY = liftWant; /* lift instant: 1500/s par bhi 20fps me wall-frame bachta tha */
         else this.camLiftY += (liftWant - this.camLiftY) * (1 - Math.exp(-dt / 0.09));
         /* liftWant khatam hone par bhi camLiftY decay hote hue lagta hai —
            warna pull pura hote hi camera ek frame me neeche girta */
@@ -3544,18 +4318,18 @@ class Scene3D {
         {
           let dx = this.renderPos.x - tx, dz = this.renderPos.z - tz;
           const d = Math.hypot(dx, dz);
-          if (d < CAM_MIN_DIST) {
+          if (d < camMinNow) {
             if (d < 1) { dx = -Math.cos(this.camHeading); dz = -Math.sin(this.camHeading); }
             else { dx /= d; dz /= d; }
-            this.renderPos.x = tx + dx * CAM_MIN_DIST;
-            this.renderPos.z = tz + dz * CAM_MIN_DIST;
+            this.renderPos.x = tx + dx * camMinNow;
+            this.renderPos.z = tz + dz * camMinNow;
           }
           /* perimeter wall band (HALF..HALF+56) me kabhi nahi: kart wall se
              chipka ho toh min-dist push camera ko wall ke andar dhakel
              deta tha — andar clamp karo, dist kam bache toh upar uthao */
           this.renderPos.x = clamp(this.renderPos.x, -HALF + 20, HALF - 20);
           this.renderPos.z = clamp(this.renderPos.z, -HALF + 20, HALF - 20);
-          if (Math.hypot(this.renderPos.x - tx, this.renderPos.z - tz) < CAM_MIN_DIST)
+          if (Math.hypot(this.renderPos.x - tx, this.renderPos.z - tz) < camMinNow)
             this.renderPos.y = Math.max(this.renderPos.y, me.y + 235);
         }
         /* ground/height clamp: render camera apne XZ ke floor se kam se
@@ -3580,14 +4354,37 @@ class Scene3D {
             break;
           }
         }
+        /* hard guarantee 2: render camera kisi block/wall/pillar ke ANDAR
+           kabhi nahi — ray sampling kinare miss kar de toh bhi aakhri
+           check camera ko uske upar utha deta hai (kart dikhta rahega,
+           poori screen deewaar nahi hogi) */
+        {
+          const rx = this.renderPos.x, rz = this.renderPos.z;
+          for (const b of mdef.blocks) {
+            const base = lvlY(b.l);
+            if (Math.abs(rx - b.x) < b.w / 2 + 4 && Math.abs(rz - b.z) < b.d / 2 + 4 &&
+                this.renderPos.y > base - 6 && this.renderPos.y < base + 112)
+              this.renderPos.y = Math.min(base + 128, me.y + 470);
+          }
+          for (const w of mdef.walls) {
+            const base = w.l === 1 ? DECK_Y : w.l === 2 ? TUN_Y : w.l === 3 ? 0 : w.l === 4 ? TUN_Y : 0;
+            const wTop = w.l === 1 ? DECK_Y + 52 : w.l === 2 ? TUN_Y + 160 : w.l === 3 ? DECK_Y + 52 : w.l === 4 ? 16 : 102;
+            if (Math.abs(rx - w.x) < w.w / 2 + 4 && Math.abs(rz - w.z) < w.d / 2 + 4 &&
+                this.renderPos.y > base - 6 && this.renderPos.y < wTop)
+              this.renderPos.y = Math.min(wTop + 16, me.y + 470);
+          }
+          if (this.renderPos.y < 140) for (const [qx, qz] of occ.pillars) {
+            if (Math.abs(rx - qx) < 34 && Math.abs(rz - qz) < 34) { this.renderPos.y = Math.min(148, me.y + 470); break; }
+          }
+        }
       }
       this.camera.position.copy(this.renderPos);
       this.camera.lookAt(
         me.x + Math.cos(this.camHeading) * CAMERA_CLOSE.lookAhead + lookPerpX,
-        me.y + CAMERA_CLOSE.lookY + (opts.countT > 0 ? 6 : 0),
+        me.y + CAMERA_CLOSE.lookY + (opts.countT > 0 ? 6 : 0) + (me.beast ? 10 : me.octo ? 6 : 0),
         me.z + Math.sin(this.camHeading) * CAMERA_CLOSE.lookAhead + lookPerpZ,
       );
-      const targetFov = Math.min(66, CAMERA_CLOSE.fov + speed01 * 7 + (me.boost ? 4 : 0));
+      const targetFov = Math.min(63, CAMERA_CLOSE.fov + speed01 * 5 + (me.boost ? 3 : 0));
       if (Math.abs(this.fov - targetFov) > 0.08) {
         this.fov += (targetFov - this.fov) * Math.min(1, dt * 4.5);
         this.camera.fov = this.fov; this.camera.updateProjectionMatrix();
@@ -4122,7 +4919,7 @@ export default function KartSmashRidge() {
         case "driftboost": if (e.a === my) { au?.driftSnd(); au?.boost(); vibrate(25); } break;
         case "horn": au?.horn(sScale); break;
         case "portal": au?.portal(sScale); sc?.burst(e.x!, 70, e.z!, "#c084fc", 22, 190, 280, 15, 0.7); break;
-        case "respawn": if (e.a === my) { setKiller(null); killerIdxRef.current = null; } sc?.burst(e.x!, 50, e.z!, "#a3e635", 20, 160, 320, 14, 0.7); sc?.ring(e.x!, e.z!, 95, "#a3e635"); if (e.a === my && sc && e.x !== undefined && e.z !== undefined) { sc.camHeading = Math.atan2(-e.z, -e.x); sc.camPos.set(clamp(e.x - Math.cos(sc.camHeading) * CAMERA_CLOSE.spawnDist, -HALF + 55, HALF - 55), 172, clamp(e.z - Math.sin(sc.camHeading) * CAMERA_CLOSE.spawnDist, -HALF + 55, HALF - 55)); sc.camPull = 0; sc.camDrop = 0; } break; /* respawn camera wall ke peeche nahi, arena andar + uncha */
+        case "respawn": if (e.a === my) { setKiller(null); killerIdxRef.current = null; } sc?.burst(e.x!, 50, e.z!, "#a3e635", 20, 160, 320, 14, 0.7); sc?.ring(e.x!, e.z!, 95, "#a3e635"); if (e.a === my && sc && e.x !== undefined && e.z !== undefined) sc.snapCamera(e.x, 0, e.z, Math.atan2(-e.z, -e.x)); break; /* respawn camera wall ke peeche nahi, arena andar + uncha */
         case "kill": {
           const atk = roster[e.a ?? -1], vic = roster[e.b ?? -1];
           if (atk && vic) pushFeed(e.a === e.b ? `${vic.name} got smashed!` : e.a === my ? `You KO'd ${vic.name}! +1 KO` : e.b === my ? `${atk.name} KO'd you · ${atk.name} +1 KO` : `${atk.name} KO'd ${vic.name} · +1 KO`, uiFor(e.a ?? 0)); /* 43: feed me +1 KO point saaf */
@@ -4203,7 +5000,7 @@ export default function KartSmashRidge() {
     return CHARACTERS[(charOfRef.current[idx] ?? idx) % TOTAL].paint;
   }
   function uiFor(idx: number): string { return uiColorOf(charOfRef.current[idx] ?? idx); }
-  const blankView = (): ViewKart => ({ idx: 0, name: "", color: "#fff", x: 0, z: 0, y: 0, angle: 0, hp: 100, alive: true, kills: 0, deaths: 0, dmg: 0, weapon: "none", ammo: 0, reserve: "none", reserveAmmo: 0, lvl: 0, shield: false, boost: false, magnet: false, drift: false, emote: -1, speed: 0, steer: 0, octo: false, beast: false, vy: 0, lateral: 0, grounded: true, respawn: 0 });
+  const blankView = (): ViewKart => ({ idx: 0, name: "", color: "#fff", x: 0, z: 0, y: 0, angle: 0, hp: 100, alive: true, kills: 0, deaths: 0, dmg: 0, weapon: "none", ammo: 0, reserve: "none", reserveAmmo: 0, lvl: 0, shield: false, boost: false, magnet: false, drift: false, emote: -1, speed: 0, steer: 0, octo: false, beast: false, vy: 0, lateral: 0, grounded: true, respawn: 0, fireCd: 0, octoT: 0, beastT: 0 });
   function simView(sim: Sim, out?: ViewKart[], alpha = 1): ViewKart[] {
     const res = out ?? [];
     for (let i = 0; i < sim.karts.length; i++) {
@@ -4213,7 +5010,7 @@ export default function KartSmashRidge() {
       o.weapon = k.weapon; o.ammo = k.ammo; o.reserve = k.reserve; o.reserveAmmo = k.reserveAmmo; o.shield = k.shieldT > 0; o.boost = k.boostT > 0 || k.smGas > 0.55; /* GAS par flames/FOV — boost dikhe bhi (bug 53) */
       o.magnet = k.magnetT > 0; o.drift = k.driftT > 0; o.emote = k.emote;
       o.speed = Math.hypot(k.vx, k.vz); o.steer = k.steer; o.octo = k.octoT > 0; o.beast = k.beastT > 0; o.lvl = k.lvl;
-      o.vy = k.vy; o.lateral = -k.vx * Math.sin(k.angle) + k.vz * Math.cos(k.angle); o.grounded = k.grounded; o.respawn = k.alive ? 0 : k.respawnT;
+      o.vy = k.vy; o.lateral = -k.vx * Math.sin(k.angle) + k.vz * Math.cos(k.angle); o.grounded = k.grounded; o.respawn = k.alive ? 0 : k.respawnT; o.fireCd = Math.max(0, k.fireCd); o.octoT = Math.max(0, k.octoT); o.beastT = Math.max(0, k.beastT);
     }
     res.length = sim.karts.length;
     return res;
@@ -4249,7 +5046,7 @@ export default function KartSmashRidge() {
       o.lvl = o.y > 80 ? 1 : o.y < -60 ? 2 : 0;
       o.shield = (c[10] & 1) !== 0; o.boost = (c[10] & 2) !== 0; o.magnet = (c[10] & 4) !== 0;
       o.drift = (c[10] & 8) !== 0; o.emote = c[11]; o.speed = c[12]; o.steer = 0; o.octo = (c[10] & 16) !== 0; o.beast = (c[10] & 32) !== 0;
-      o.vy = 0; o.lateral = 0; o.grounded = Math.abs(o.y - lvlY(o.lvl)) < 26; o.respawn = o.alive ? 0 : (Number(c[16]) || 0) / 10; /* host state se respawn timer (tenths) */
+      o.vy = 0; o.lateral = 0; o.grounded = Math.abs(o.y - lvlY(o.lvl)) < 26; o.respawn = o.alive ? 0 : (Number(c[16]) || 0) / 10; /* host state se respawn timer (tenths) */ o.fireCd = (Number(c[17]) || 0) / 100; o.octoT = (Number(c[18]) || 0) / 10; o.beastT = (Number(c[19]) || 0) / 10; /* purane host par 0 — HUD jhootha 8/10 nahi dikhayega */
     }
     res.length = curr.k.length;
     return res;
@@ -4406,9 +5203,7 @@ export default function KartSmashRidge() {
     const sc = sceneRef.current;
     if (sc) {
       const [spx, spz] = MAPS[mapRef.current].spawns[myIdx % TOTAL];
-      sc.camHeading = Math.atan2(-spz, -spx);
-      sc.camPos.set(clamp(spx - Math.cos(sc.camHeading) * CAMERA_CLOSE.spawnDist, -HALF + 55, HALF - 55), 172, clamp(spz - Math.sin(sc.camHeading) * CAMERA_CLOSE.spawnDist, -HALF + 55, HALF - 55)); /* spawn camera wall ke peeche nahi */
-      sc.camPull = 0; sc.camDrop = 0; /* pichhle match ka drop/pull naye spawn par camera zameen me na dabaye */
+      sc.snapCamera(spx, 0, spz, Math.atan2(-spz, -spx)); /* spawn snap: purana state saaf */
       sc.topView = false; sc.freeCam = null;
     }
     audio().ensure(); audio().music(true);
@@ -4525,7 +5320,7 @@ export default function KartSmashRidge() {
           k.weapon = CODE_WEAPON[row[8]] || "none"; k.ammo = row[9];
           k.reserve = CODE_WEAPON[row[14]] || "none"; k.reserveAmmo = Number(row[15]) || 0;
           k.shieldT = (row[10] & 1) ? 2 : 0; k.shieldHp = (row[10] & 1) ? SHIELD_ABSORB_SMALL : 0; k.boostT = (row[10] & 2) ? 2 : 0;
-          k.magnetT = (row[10] & 4) ? 3 : 0; k.octoT = (row[10] & 16) ? 4 : 0; k.beastT = (row[10] & 32) ? 5 : 0;
+          k.magnetT = (row[10] & 4) ? 3 : 0; k.octoT = Number(row[18]) > 0 ? Math.min(15, Number(row[18]) / 10) : (row[10] & 16) ? 4 : 0; k.beastT = Number(row[19]) > 0 ? Math.min(15, Number(row[19]) / 10) : (row[10] & 32) ? 5 : 0; k.fireCd = Number(row[17]) > 0 ? Math.min(2, Number(row[17]) / 100) : 0;
           k.emote = row[11]; k.dmgDealt = Number(row[13]) || 0;
           k.vx = Math.cos(k.angle) * (Number(row[12]) || 0); k.vz = Math.sin(k.angle) * (Number(row[12]) || 0);
           k.lvl = k.y > 80 ? 1 : k.y < -60 ? 2 : 0;
@@ -5181,16 +5976,16 @@ export default function KartSmashRidge() {
       count: Math.round(sim.countT * 100) / 100,
       tadga: sim.tadgaT > 0 ? 1 : 0,
       k: sim.karts.map((k) => [
-        Math.round(k.x), Math.round(k.z), Math.round(k.y), Math.round(k.angle * 1000),
+        Math.round(k.x), Math.round(k.z), Math.round(k.y), Math.round(wrapAngle(k.angle) * 1000),
         Math.round(Math.max(0, k.hp)), k.alive ? 1 : 0, k.kills, k.deaths,
         WEAPON_CODE[k.weapon], k.ammo,
         (k.shieldT > 0 ? 1 : 0) | (k.boostT > 0 || k.smGas > 0.55 ? 2 : 0) | (k.magnetT > 0 ? 4 : 0) | (k.driftT > 0 ? 8 : 0) | (k.octoT > 0 ? 16 : 0) | (k.beastT > 0 ? 32 : 0),
-        k.emote, Math.round(Math.hypot(k.vx, k.vz)), Math.round(k.dmgDealt), WEAPON_CODE[k.reserve], k.reserveAmmo, Math.round((k.alive ? 0 : Math.max(0, k.respawnT)) * 10), /* [16] guest respawn timer, tenths */
+        k.emote, Math.round(Math.hypot(k.vx, k.vz)), Math.round(k.dmgDealt), WEAPON_CODE[k.reserve], k.reserveAmmo, Math.round((k.alive ? 0 : Math.max(0, k.respawnT)) * 10), /* [16] guest respawn timer, tenths */ Math.round(clamp(k.fireCd, 0, 2) * 100), Math.round(clamp(k.octoT, 0, 15) * 10), Math.round(clamp(k.beastT, 0, 15) * 10), /* [17..19] guest HUD fire/oct/beast timers */
       ]),
       p: sim.projs.slice(0, 44).map((p) => [
         Math.round(p.x), Math.round(p.z), Math.round(p.y),
         p.kind === "bullet" ? 0 : p.kind === "rocket" ? 1 : 2,
-        Math.round(p.angle * 1000), p.owner,
+        Math.round(wrapAngle(p.angle) * 1000), p.owner,
       ]),
       pk: sim.pickups.map((p) => [Math.round(p.x), Math.round(p.z), p.active ? PICK_CODE[p.kind] : -1, Math.round(p.y)]),
       ev: pendingEvRef.current.splice(0, pendingEvRef.current.length),
@@ -5408,9 +6203,9 @@ export default function KartSmashRidge() {
           weapon: me?.alive ? me.weapon : "none", ammo: me?.alive ? me.ammo : 0, reserve: me?.alive ? me.reserve : "none", reserveAmmo: me?.alive ? me.reserveAmmo : 0, /* death par HUD weapon clear, stale snapshot bhi */
           shield: !!me?.shield, boost: !!me?.boost, magnet: !!me?.magnet,
           tadga, alive: me?.alive ?? true,
-          cd: clamp((simKart?.fireCd ?? 0) / (me?.weapon === "dhol" ? 0.9 : me?.weapon === "mine" ? 0.65 : me?.weapon === "rocket" ? 0.5 : 0.13), 0, 1),
+          cd: clamp((simKart?.fireCd ?? me?.fireCd ?? 0) / (me?.weapon === "dhol" ? 0.9 : me?.weapon === "mine" ? 0.65 : me?.weapon === "rocket" ? 0.5 : 0.13), 0, 1),
           respawn: me && !me.alive ? Math.ceil(me.respawn) : 0, /* guest: host state wala timer; host/offline: simView se */
-          octo: simKart ? Math.max(0, simKart.octoT) : (me?.octo ? 8 : 0), beast: simKart ? Math.max(0, simKart.beastT) : (me?.beast ? 10 : 0),
+          octo: simKart ? Math.max(0, simKart.octoT) : (me?.octoT ?? 0), beast: simKart ? Math.max(0, simKart.beastT) : (me?.beastT ?? 0), /* guest: host snapshot ke asal timers, fixed 8/10 nahi */
         });
         /* onboarding coach marks + nearest-gift edge arrow */
         if (scr === "play" && me) {
@@ -5476,7 +6271,9 @@ export default function KartSmashRidge() {
     raf = requestAnimationFrame(loop);
     const onKey = (down: boolean) => (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key) && screenRef.current === "play") e.preventDefault();
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return; /* naam/chat/join typing mein game keys capture nahi */
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", " ", "tab"].includes(key) && screenRef.current === "play") e.preventDefault(); /* Tab = swap, focus bahar nahi jayega */
       if (down) { if (!suppressedKeysRef.current.has(key)) inputRef.current.keys.add(key); } /* death-held key ka auto-repeat ignore, release tak */
       else { inputRef.current.keys.delete(key); suppressedKeysRef.current.delete(key); }
       { const ks = inputRef.current.keys; setKeySteer((ks.has("a") || ks.has("arrowleft") ? -1 : 0) + (ks.has("d") || ks.has("arrowright") ? 1 : 0)); }
@@ -5668,7 +6465,7 @@ export default function KartSmashRidge() {
     const onHide = () => { if (roleRef.current !== "offline" && codeRef.current) publish({ type: "leave", from: myIdRef.current, id: myIdRef.current }); };
     window.addEventListener("pagehide", onHide);
     document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", onHide);
+    return () => { document.removeEventListener("visibilitychange", onVis); window.removeEventListener("pagehide", onHide); }; /* pehle doosra remove unreachable tha — listener leak */
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { /* AFK bot takeover: host watches every human (incl. self) in online races */
@@ -6222,12 +7019,12 @@ export default function KartSmashRidge() {
                   {(() => { const Icon = CHAR_ICONS[previewSkin]; return <Icon size={19} color={uiColorOf(previewSkin)} />; })()}
                   <b>{CHARACTERS[previewSkin].name}</b><span style={{ color: uiColorOf(previewSkin) }}>{CHARACTERS[previewSkin].kart}</span>
                 </div>
-                <div className="ks-g27-choose">{garageTab === "Wheels" ? "WHEELS ARE COSMETIC ONLY — NO SPEED CHANGE" : garageTab === "Weapons" ? "WEAPONS COME FROM GIFT BOXES IN THE RACE" : `CHOOSE YOUR RACER · ${previewSkin + 1} / ${TOTAL}`}</div>
+                <div className="ks-g27-choose">{garageTab === "Wheels" ? "WHEELS ARE COSMETIC ONLY — NO SPEED CHANGE" : garageTab === "Weapons" ? "WEAPONS COME FROM GIFT BOXES IN THE RACE" : `CHOOSE YOUR RACER · ${previewSkin + 1} / ${TOTAL} · SAME SPEED FOR ALL`}</div>
               </div>
               <button className="ks-g27-arrow" aria-label="Next kart" onClick={() => { setPreviewSkin((previewSkin + 1) % SKINS.length); audio().click(); }}><ChevronRight size={30} strokeWidth={3.5} /></button>
             </div>
             <aside className="ks-g27-stats">
-              {([["Speed", 72 + previewSkin * 4, "#22C55E", Gauge], ["Handling", 84 - previewSkin * 3, "#38BDF8", Disc3], ["Accel.", 66 + previewSkin * 5, "#FACC15", Zap], ["Boost", 58 + previewSkin * 6, "#C084FC", Rocket]] as const).map(([label, val, col, Icon]) => (
+              {([["Speed", 80, "#22C55E", Gauge], ["Handling", 82, "#38BDF8", Disc3], ["Accel.", 78, "#FACC15", Zap], ["Boost", 75, "#C084FC", Rocket]] as const) /* saare racer asal mein same performance — skin-index formula fake stats the */.map(([label, val, col, Icon]) => (
                 <div key={label} className="ks-g27-stat"><span className="ks-g28-statlabel"><Icon size={15} color={col} />{label}<b className="ks-g27-statval" style={{ color: col }}>{Math.min(96, val)}</b></span><div className="ks-g27-meter"><i style={{ width: `${Math.min(96, val)}%`, background: col }} /></div></div>
               ))}
             </aside>
@@ -6466,637 +7263,7 @@ export default function KartSmashRidge() {
         </div>
       )}
 
-      <style>{PEDAL_CLEAN_CSS + WEAPON_HUD_CSS + `
-.ks-weapon-wrap{top:auto!important;bottom:calc(190px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important;z-index:31!important}
-.ks-weapon-svg{width:44%;height:44%;color:#fff;filter:drop-shadow(0 3px 4px rgba(4,32,96,.5))}
-.ks-shield-svg{position:absolute;top:6%;right:8%;width:22%;height:22%;color:#FDE047}
-/* ===== RESULT premium clean (final layer): no cut, no overlap, sab ek screen ===== */
-.ks-result29-wrap{padding:10px!important;overflow:hidden!important}
-.ks-result29{width:min(96vw,880px)!important;max-height:calc(100dvh - 20px)!important;overflow-y:auto!important;overflow-x:hidden!important;padding:14px 18px 12px!important;border-radius:22px!important;scrollbar-width:none}
-.ks-result29::-webkit-scrollbar{display:none}
-.ks-result29-head{display:flex;align-items:center;justify-content:center;gap:11px;flex-wrap:wrap}
-.ks-result29-trophy{display:flex!important;position:static!important;transform:none!important;width:40px!important;height:40px!important;flex:none;border-width:3px!important;box-shadow:0 6px 18px rgba(251,191,36,.45)!important}
-.ks-result29-headtext{display:flex;flex-direction:column;align-items:flex-start;line-height:1}
-.ks-result29-eyebrow{display:block!important;margin:0!important;font-size:10px!important;letter-spacing:.3em!important}
-.ks-result29-title{font-size:clamp(30px,7vh,44px)!important;line-height:1.05!important}
-.ks-result29-pos{margin:0!important;padding:4px 12px!important;font-size:13px!important;white-space:nowrap}
-.ks-result29-rankedby{display:block!important;margin-top:6px;font-size:11.5px;font-weight:800;color:#BAE6FD;text-align:center}
-.ks-result29-body{display:grid;grid-template-columns:1.05fr .95fr;gap:16px;margin-top:12px;align-items:start;text-align:left}
-.ks-result29-left,.ks-result29-right{min-width:0}
-.ks-result29-podium{display:grid!important;grid-template-columns:1fr 1.15fr 1fr;gap:8px!important;margin:0!important;align-items:end}
-.ks-result29-pod{padding:10px 6px 8px!important;gap:2px!important;border-radius:14px!important;min-width:0}
-.ks-result29-first{padding-top:16px!important}
-.ks-result29-pod-me{outline:2px solid #A3E635;outline-offset:-2px}
-.ks-result29-pod-empty{visibility:hidden}
-.ks-result29-avatar{position:relative!important;margin:0!important;width:42px!important;height:42px!important;flex:none;border-width:3px!important;font-size:19px!important}
-.ks-result29-first .ks-result29-avatar{width:52px!important;height:52px!important;font-size:23px!important}
-.ks-result29-rankbadge{position:absolute;right:-6px;bottom:-5px;width:19px;height:19px;border-radius:50%;background:#0B2A5B;border:2px solid #fff;color:#FDE047;font:700 11px/1 'Lilita One',sans-serif;font-style:normal;display:flex;align-items:center;justify-content:center}
-.ks-result29-pod b{font-size:14px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ks-result29-pod small{display:block!important;font-size:11px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ks-result29-stats{display:grid!important;grid-template-columns:repeat(4,1fr);gap:6px!important;margin-top:10px!important}
-.ks-result29-stats span{flex-direction:row!important;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px 5px!important;padding:7px 4px!important;border-radius:12px!important;min-width:0;text-align:center}
-.ks-result29-stats svg{color:#FDE047;flex:none}
-.ks-result29-stats small{display:inline!important;font-size:8.5px!important;letter-spacing:.12em!important}
-.ks-result29-stats b{font-size:16px!important;line-height:1.1}
-.ks-result29-sec{font-size:10px;font-weight:900;letter-spacing:.26em;color:#A3E635;margin:0 0 6px}
-.ks-result29-list{display:flex!important;flex-direction:column;gap:4px!important;margin:0!important;padding:0!important}
-.ks-result29-list .ks-result-row{display:flex;align-items:center;gap:7px;padding:5px 10px!important;font-size:13.5px!important;border-radius:10px;min-width:0}
-.ks-result29-list .ks-result-rank{width:18px;flex:none;font-size:15px}
-.ks-result-letter{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid rgba(255,255,255,.85);color:#fff;font:700 11px/1 'Lilita One',sans-serif;display:inline-flex;align-items:center;justify-content:center;text-shadow:0 1px 0 rgba(4,32,96,.6)}
-.ks-result29-list .ks-result-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ks-result29-list .ks-result-ko,.ks-result29-list .ks-result-dmg,.ks-result29-list .ks-result-deaths{white-space:nowrap;font-size:12px;flex:none}
-.ks-result29-missionstrip{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px;text-align:left}
-.ks-result29-missionstrip .ks-result29-sec{margin:0}
-.ks-result29-missions{display:flex!important;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
-.ks-result29-mission{display:inline-flex;align-items:center;gap:5px;max-width:100%;background:rgba(255,255,255,.09);border:1px solid rgba(125,211,252,.4);border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:800;color:#E0F2FE;opacity:.68}
-.ks-result29-mission-done{opacity:1;border-color:rgba(163,230,53,.75);color:#fff}
-.ks-result29-mission-done svg{color:#A3E635;flex:none}
-.ks-result29-mission svg{flex:none}
-.ks-result29-mission-label{min-width:0}
-.ks-result29-mission b{color:#FDE047;white-space:nowrap}
-.ks-result29-waiting{margin:8px auto 0!important;font-size:13px}
-.ks-result29-actions{position:static!important;background:none!important;padding:0!important;margin-top:12px!important;display:flex;justify-content:center;gap:8px!important;flex-wrap:nowrap}
-.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{min-height:42px!important;font-size:16px!important;padding:7px 20px!important;border-radius:13px!important;box-shadow:0 4px 0 rgba(4,32,96,.65)!important;align-items:center;justify-content:center;white-space:nowrap}
-.ks-result29-again{box-shadow:0 4px 0 #9A3412!important}
-.ks-result29-actions .ks-result29-menu{font-size:15px!important;border-width:2.5px!important}
-.ks-result29-body{align-items:stretch!important}
-.ks-result29-left{display:flex;flex-direction:column}
-.ks-result29-left .ks-result29-stats{margin-top:auto!important;padding-top:10px}
-.ks-result29-podium{align-items:end!important}
-.ks-result29-list .ks-board-me{background:rgba(163,230,53,.16)!important;outline:1.5px solid rgba(163,230,53,.65);outline-offset:-1.5px}
-.ks-result29-missions{justify-content:flex-start!important}
-.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{text-shadow:0 2px 0 rgba(4,32,96,.35)!important}
-@media (max-height:360px){.ks-result29-stats svg{display:none}.ks-result29{padding-bottom:4px!important}}
-@media (max-height:520px){
-.ks-result29{padding:10px 14px 9px!important}
-.ks-result29-trophy{width:34px!important;height:34px!important}
-.ks-result29-title{font-size:30px!important}
-.ks-result29-eyebrow{font-size:9px!important}
-.ks-result29-pos{font-size:12px!important;padding:3px 10px!important}
-.ks-result29-rankedby{margin-top:4px;font-size:10.5px}
-.ks-result29-body{margin-top:8px;gap:12px}
-.ks-result29-pod{padding:7px 4px 6px!important}
-.ks-result29-first{padding-top:11px!important}
-.ks-result29-avatar{width:36px!important;height:36px!important;font-size:17px!important}
-.ks-result29-first .ks-result29-avatar{width:44px!important;height:44px!important;font-size:20px!important}
-.ks-result29-pod b{font-size:13px}
-.ks-result29-pod small{font-size:10.5px}
-.ks-result29-stats{margin-top:7px!important}
-.ks-result29-stats span{padding:5px 2px!important}
-.ks-result29-stats b{font-size:15px!important}
-.ks-result29-sec{margin-bottom:4px}
-.ks-result29-list .ks-result-row{padding:2px 9px!important;font-size:12.5px!important}
-.ks-result-letter{width:20px;height:20px}
-.ks-result29-missionstrip{margin-top:8px}
-.ks-result29-mission{font-size:10.5px;padding:3px 8px}
-.ks-result29-actions{margin-top:8px!important}
-.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{min-height:38px!important;font-size:15px!important;padding:5px 16px!important}
-.ks-result29-actions .ks-result29-menu{font-size:14px!important}
-}
-@media (max-height:360px){
-.ks-result29{padding:8px 12px 4px!important}
-.ks-result29-trophy{width:28px!important;height:28px!important}
-.ks-result29-title{font-size:24px!important}
-.ks-result29-eyebrow{font-size:8.5px!important}
-.ks-result29-rankedby{font-size:10px;margin-top:3px}
-.ks-result29-body{margin-top:6px;gap:9px}
-.ks-result29-avatar{width:30px!important;height:30px!important;font-size:15px!important}
-.ks-result29-first .ks-result29-avatar{width:36px!important;height:36px!important;font-size:17px!important}
-.ks-result29-pod{padding:5px 3px 4px!important}
-.ks-result29-first{padding-top:8px!important}
-.ks-result29-pod b{font-size:12px}
-.ks-result29-pod small{font-size:9.5px}
-.ks-result29-stats span{padding:4px 1px!important}
-.ks-result29-stats svg{width:13px;height:13px}
-.ks-result29-stats b{font-size:14px!important}
-.ks-result29-list{gap:3px!important}
-.ks-result29-list .ks-result-row{padding:2px 7px!important;font-size:11.5px!important;gap:5px}
-.ks-result29-list .ks-result-ko,.ks-result29-list .ks-result-dmg,.ks-result29-list .ks-result-deaths{font-size:11px}
-.ks-result29-missionstrip{margin-top:6px}
-.ks-result29-mission{font-size:10px;padding:2px 7px}
-.ks-result29-actions{margin-top:6px!important}
-.ks-result29-actions .ks-result29-again,.ks-result29-actions .ks-result29-menu{min-height:34px!important;font-size:14px!important;padding:4px 13px!important}
-.ks-result29-actions .ks-result29-menu{font-size:13px!important}
-.ks-result29-title{font-size:22px!important}
-.ks-result29-rankedby{font-size:9.5px}
-.ks-result29-body{margin-top:4px}
-.ks-result29-sec{font-size:9px;margin-bottom:2px}
-.ks-result29-list .ks-result-row{padding:1px 7px!important;font-size:11px!important}
-.ks-result-letter{width:18px;height:18px;font-size:10px}
-.ks-result29-missionstrip{margin-top:4px}
-.ks-result29-actions{margin-top:4px!important}
-}
-@media (max-height:430px){.ks-drift-btn{bottom:calc(84px + env(safe-area-inset-bottom))}.ks-jump-btn{bottom:calc(84px + env(safe-area-inset-bottom))}}
-.ks-feed{top:calc(62px + env(safe-area-inset-top))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;align-items:center!important;max-width:min(52vw,480px)!important;z-index:18}
-.ks-feed-row{background:rgba(11,16,38,.72)!important;border:1.5px solid rgba(255,255,255,.35)!important;border-radius:999px!important;padding:3px 14px!important;font-size:13px!important;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.ks-bootload{animation:ksbootout .45s ease 3s forwards}
-@keyframes ksbootout{to{opacity:0;visibility:hidden;pointer-events:none}}
-
-/* ===== ROOM premium clean (final layer): ek status, uniform slots, chat pinned, Leave+START footer ===== */
-.ks-rf-card{display:flex;flex-direction:column;width:min(1020px,100%)!important;max-height:100%!important;overflow-y:auto!important;overflow-x:hidden!important;padding:14px 18px!important;scrollbar-width:none}
-.ks-rf-card::-webkit-scrollbar{display:none}
-.ks-rf-head{align-items:center!important;gap:14px}
-.ks-rf-titlewrap{min-width:0}
-.ks-rf-code{padding:8px 18px!important;border-radius:18px!important;text-align:center!important}
-.ks-rf-code b{font-size:34px!important;letter-spacing:.22em!important;justify-content:center;line-height:1.1}
-.ks-rf-status{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:7px 12px;border-radius:14px;background:rgba(4,32,96,.6);border:2px solid rgba(125,211,252,.4);color:#fff}
-.ks-rf-conn{display:flex;align-items:center;gap:8px;flex:1 1 180px;min-width:0;font-weight:850;font-size:13.5px}
-.ks-rf-conn>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ks-rf-conn i{width:10px;height:10px;flex:none;border-radius:50%;background:#F59E0B;box-shadow:0 0 10px #F59E0B}
-.ks-rf-ok .ks-rf-conn i{background:#A3E635;box-shadow:0 0 10px #A3E635}
-.ks-rf-warn{border-color:rgba(252,165,165,.75);background:rgba(127,29,29,.55)}
-.ks-rf-chips{display:flex;align-items:stretch;gap:8px;flex:none}
-.ks-rf-chip{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px;padding:4px 12px;border-radius:11px;background:rgba(255,255,255,.1);border:1.5px solid rgba(125,211,252,.45);min-width:0}
-.ks-rf-chip small{font-size:8.5px;font-weight:900;letter-spacing:.16em;color:#7DD3FC;white-space:nowrap}
-.ks-rf-chip b{display:flex;align-items:center;gap:5px;font-size:14.5px;white-space:nowrap}
-.ks-rf-seg{display:flex;gap:4px}
-.ks-rf-seg button{border:2px solid rgba(125,211,252,.6);background:rgba(4,32,96,.7);color:#BAE6FD;border-radius:999px;padding:2px 13px;font-family:inherit;font-weight:900;font-size:13px;cursor:pointer;min-height:0!important}
-.ks-rf-seg button.ks-rf-seg-on{background:linear-gradient(180deg,#FDE047,#F97316);border-color:#FDE047;color:#fff}
-.ks-rf-seg button:disabled{cursor:default;opacity:.75}
-.ks-rf-seg button:disabled.ks-rf-seg-on{opacity:1}
-.ks-rf-grid{flex:1;min-height:0;margin-top:12px!important;align-items:stretch}
-.ks-rf-left{display:flex;flex-direction:column;min-width:0;min-height:0}
-.ks-rf-botnote{font-size:11px;font-weight:800;color:#BAE6FD;letter-spacing:.04em;white-space:nowrap}
-.ks-rf-slots{flex:1;grid-template-rows:repeat(3,minmax(0,1fr));min-height:0}
-.ks-rf-slots .ks-room29-slot{height:100%;min-height:46px;min-width:0}
-.ks-rf-slots .ks-room29-empty{opacity:.85}
-.ks-rf-slots .ks-room29-pname{min-width:0}
-.ks-rf-slots .ks-room29-pname b,.ks-rf-slots .ks-room29-pname small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ks-rf-slots .ks-room29-ready{flex:none;min-width:52px;text-align:center}
-.ks-rf-racer{display:flex;align-items:center;gap:6px;margin-top:10px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
-.ks-rf-racer::-webkit-scrollbar{display:none}
-.ks-rf-racer-label{flex:none;font-weight:900;font-size:12px;color:#fff;letter-spacing:.06em}
-.ks-rf-racer-btn{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:2.5px solid #17365D;border-radius:999px;padding:5px 4px;font-family:inherit;font-weight:900;font-size:12px;cursor:pointer;box-shadow:0 3px 0 rgba(23,54,93,.8);min-height:36px!important}
-.ks-rf-racer-on{border-color:#FDE047!important;box-shadow:0 3px 0 #9A3412!important}
-.ks-rf-chat{min-height:0;min-width:0}
-.ks-rf-messages{flex:1 1 auto!important;min-height:0!important;max-height:none!important}
-.ks-rf-nomsg{height:100%}
-@media (orientation:portrait) and (max-width:920px){.ks-root.ks-scr-room{width:100dvh;height:100dvw;max-height:none}}
-.ks-rf-nomsg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#BAE6FD;text-align:center;padding:10px}
-.ks-rf-nomsg span{font-weight:850;font-size:14px;color:#E0F2FE}
-.ks-rf-nomsg small{font-weight:700;font-size:11.5px;opacity:.8}
-.ks-rf-chatrow{margin-top:auto!important;padding-top:6px}
-.ks-rf-actions{position:sticky;bottom:0;display:flex;gap:12px;align-items:stretch;margin-top:12px;padding-top:4px;background:linear-gradient(180deg,transparent,rgba(7,28,63,.97) 34%)}
-.ks-rf-leave{flex:none;display:flex;align-items:center;justify-content:center;gap:7px;min-width:132px;min-height:52px;padding:8px 18px;border-radius:16px;border:2.5px solid rgba(252,165,165,.8);background:rgba(127,29,29,.35);color:#FECACA;font-family:inherit;font-weight:900;font-size:15px;cursor:pointer}
-.ks-rf-leave:active{transform:scale(.97)}
-.ks-rf-start{flex:1;margin-top:0!important;min-height:52px;font-size:24px!important;padding:9px!important;position:static!important}
-.ks-rf-start:disabled{opacity:1;cursor:wait;filter:none;background:linear-gradient(180deg,#7C8DA6,#52657F);color:#E8EEF6;box-shadow:0 5px 0 #334155;text-shadow:0 2px 0 rgba(30,41,59,.55)}
-.ks-rf-waiting{flex:1;margin-top:0!important;display:flex;align-items:center;justify-content:center;min-height:52px;border:2px dashed rgba(125,211,252,.5);border-radius:16px}
-@media (max-height:520px) and (max-width:1024px), (orientation:portrait) and (max-width:920px){
- .ks-rf-card{padding:9px 13px!important}
- .ks-rf-head .ks-room29-eyebrow{display:none}
- .ks-rf-head .ks-room29-sub{display:none}
- .ks-rf-head .ks-room29-title{font-size:25px!important}
- .ks-rf-code{padding:5px 15px!important}
- .ks-rf-code b{font-size:27px!important}
- .ks-rf-code small{display:none!important}
- .ks-rf-status{margin-top:7px;padding:5px 9px;gap:7px;flex-wrap:nowrap}
- .ks-rf-conn{font-size:12px;flex-basis:110px}
- .ks-rf-chips{gap:6px}
- .ks-rf-chip{padding:3px 9px}
- .ks-rf-chip b{font-size:13px}
- .ks-rf-seg button{padding:2px 10px;font-size:12.5px}
- .ks-rf-grid{margin-top:8px!important;gap:12px!important}
- .ks-rf-slots{gap:6px!important}
- .ks-rf-slots .ks-room29-slot{min-height:0;padding:4px 9px!important}
- .ks-rf-racer{margin-top:7px}
- .ks-rf-racer-btn{min-height:30px!important;padding:3px 4px;font-size:11.5px}
- .ks-rf-chat{padding:9px!important}
- .ks-rf-actions{margin-top:8px;gap:9px}
- .ks-rf-leave{min-width:118px;min-height:46px;font-size:14px}
- .ks-rf-start{min-height:46px;font-size:21px!important;padding:6px!important}
- .ks-rf-waiting{min-height:46px}
-}
-@media (max-height:380px) and (max-width:1024px), (orientation:portrait) and (max-width:460px){
- .ks-rf-card{padding:7px 11px!important}
- .ks-rf-head .ks-room29-title{font-size:21px!important}
- .ks-rf-code b{font-size:23px!important}
- .ks-rf-status{margin-top:5px;padding:4px 8px}
- .ks-rf-chip small{display:none}
- .ks-rf-grid{margin-top:6px!important}
- .ks-rf-slots .ks-room29-slot{min-height:33px}
- .ks-rf-slots .ks-room29-avatar{width:25px!important;height:25px!important;font-size:13px!important}
- .ks-rf-racer{margin-top:5px}
- .ks-rf-racer-btn{min-height:28px!important}
- .ks-rf-actions{margin-top:6px}
- .ks-rf-leave{min-height:40px;min-width:108px}
- .ks-rf-start{min-height:40px;font-size:19px!important}
- .ks-rf-waiting{min-height:40px}
- .ks-rf-chatrow input{min-height:38px!important}
- .ks-rf-chatrow button{width:38px!important;height:38px!important;min-width:38px!important}
- .ks-rf-slots .ks-room29-pname small{display:none}
- .ks-rf-slots .ks-room29-slot{gap:6px;padding:3px 7px!important;overflow:hidden}
- .ks-rf-slots .ks-room29-ready{min-width:42px;padding:2px 6px}
- .ks-rf-botnote{display:none!important}
- .ks-rf-racer-label{display:none}
- .ks-rf-racer-btn{font-size:10.5px}
- .ks-rf-nomsg{flex-direction:row;padding:4px}
- .ks-rf-nomsg small{display:none}
- .ks-rf-nomsg span{font-size:12.5px}
- .ks-rf-card{padding:6px 9px!important}
- .ks-rf-head .ks-room29-title{font-size:19px!important}
- .ks-rf-code{padding:3px 11px!important}
- .ks-rf-code b{font-size:20px!important}
- .ks-rf-code span{font-size:8.5px!important}
- .ks-rf-status{padding:3px 7px;gap:5px}
- .ks-rf-conn{font-size:11px}
- .ks-rf-chip{padding:2px 7px}
- .ks-rf-chip b{font-size:12px}
- .ks-rf-seg button{padding:1px 8px;font-size:11.5px}
- .ks-rf-grid{gap:9px!important}
- .ks-rf-left .ks-room29-sec,.ks-rf-chat .ks-room29-sec{font-size:12px;margin-bottom:3px}
- .ks-rf-slots{gap:4px!important}
- .ks-rf-slots .ks-room29-avatar{width:22px!important;height:22px!important}
- .ks-rf-slots .ks-room29-pname b{font-size:12px}
- .ks-rf-racer{margin-top:4px;gap:4px}
- .ks-rf-racer-btn{min-height:24px!important;font-size:9px;letter-spacing:0;padding:2px 1px}
- .ks-rf-nomsg svg{width:15px;height:15px}
- .ks-rf-messages{overflow:hidden}
- .ks-rf-actions{margin-top:5px;gap:7px}
- .ks-rf-leave{min-height:36px;min-width:96px;font-size:13px;padding:5px 10px}
- .ks-rf-start{min-height:36px;font-size:17px!important;padding:4px!important}
- .ks-rf-waiting{min-height:36px}
- .ks-rf-chat{padding:7px!important}
- .ks-rf-chatrow input{min-height:34px!important;padding:5px 9px}
- .ks-rf-chatrow button{width:34px!important;height:34px!important;min-width:34px!important}
-}
-/* ===== HUD OVERLAP FINAL: ye layer SABSE LAST hai (kart-game.css + PEDAL_CLEAN + purane inline !important ke upar) =====
-   Centre stack: HUD 10-54 | toast 64 | feed 112 (max 2 row) | banner 168+ ; coach pedals/drift/jump ke upar;
-   minimap ping ke neeche; reserve JUMP se x+y dono clear; saare controls safe-area ke andar. */
-.ks-hud-centre{flex-wrap:nowrap!important;gap:6px!important;max-width:min(560px,calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
-.ks-health-pill{flex:none}.ks-health-pill .ks-hpbar{width:clamp(36px,9vw,118px)!important}
-.ks-timer{flex:none;min-width:0!important;padding:7px 12px!important}
-.ks-crown-chip{flex:none;max-width:220px;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:1200px){.ks-crown-chip{display:none!important}} /* crown chip centre ko wrap/overlap karata tha; board me crown dikhta hai */
-.ks-toast{top:calc(64px + env(safe-area-inset-top))!important;bottom:auto!important;left:50%!important;max-width:min(92vw,560px);white-space:normal!important;text-align:center;line-height:1.25;font-size:14px!important;padding:5px 14px!important}
-.ks-feed{top:calc(112px + env(safe-area-inset-top))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;align-items:center!important;max-width:min(46vw,480px)!important}
-.ks-feed-row{font-size:12px!important;padding:2px 12px!important;line-height:1.35}
-.ks-feed-row:nth-child(n+3){display:none!important}
-.ks-banner{top:clamp(calc(168px + env(safe-area-inset-top)),26%,240px)!important;left:calc(8px + env(safe-area-inset-left))!important;right:calc(8px + env(safe-area-inset-right))!important}
-.ks-fps{margin-top:2px;padding:1px 8px;border-radius:999px;background:rgba(10,22,52,.62);white-space:nowrap}
-.ks-minimap{top:calc(86px + env(safe-area-inset-top))!important;right:calc(12px + env(safe-area-inset-right))!important;left:auto!important}
-.ks-coach{display:flex!important;flex-wrap:wrap;justify-content:center;bottom:calc(154px + env(safe-area-inset-bottom))!important;left:50%!important;max-width:min(52vw,460px)!important;white-space:normal!important;text-align:center}
-@media (orientation:portrait){.ks-coach{bottom:calc(134px + env(safe-area-inset-bottom))!important;max-width:min(88vw,460px)!important}}
-@media (orientation:landscape) and (max-width:640px){.ks-coach{max-width:46vw!important}}
-.ks-pedal::before,.ks-pedal::after{content:none!important;display:none!important} /* BRAKE/GAS label sirf JSX <b> — pakka ek */
-@media (pointer:fine){.ks-pedal{display:none!important}} /* desktop keyboard hai; purana display:flex!important isse pehle hai, ye last jeetega */
-.ks-steer-l{left:calc(14px + env(safe-area-inset-left))!important}
-.ks-steer-r{right:calc(14px + env(safe-area-inset-right))!important}
-.ks-pedal-l{left:calc(14px + env(safe-area-inset-left))!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
-.ks-pedal-r{right:calc(14px + env(safe-area-inset-right))!important;bottom:calc(12px + env(safe-area-inset-bottom))!important}
-.ks-drift-btn{left:calc(28px + clamp(106px,15vw,134px) + env(safe-area-inset-left))!important;bottom:calc(84px + env(safe-area-inset-bottom))!important}
-.ks-jump-btn{right:calc(28px + clamp(120px,17vw,150px) + env(safe-area-inset-right))!important;bottom:calc(84px + env(safe-area-inset-bottom))!important}
-.ks-weapon-wrap{top:auto!important;bottom:calc(190px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important}
-.ks-reserve-btn{position:relative!important;right:auto!important;bottom:auto!important}
-@media (max-height:500px) and (max-width:1024px){
- .ks-steer-btn{bottom:calc(14px + env(safe-area-inset-bottom))!important}
- .ks-steer-l{left:calc(14px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-steer-r{left:calc(112px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-pedal{bottom:calc(14px + env(safe-area-inset-bottom))!important}
- .ks-pedal-l{left:calc(212px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-pedal-r{right:calc(14px + env(safe-area-inset-right))!important;left:auto!important}
- .ks-drift-btn{left:calc(212px + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(86px + env(safe-area-inset-bottom))!important}
- .ks-jump-btn{right:calc(160px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(86px + env(safe-area-inset-bottom))!important}
- .ks-weapon-wrap{bottom:calc(88px + env(safe-area-inset-bottom))!important;right:calc(14px + env(safe-area-inset-right))!important}
- .ks-reserve-btn{position:absolute!important;right:0!important;left:auto!important;bottom:calc(100% + 8px)!important} /* weapon ke UPAR — JUMP (right:160,bottom:86) se clear, pehle left me chipakta tha */
- .ks-minimap{width:60px!important;height:60px!important}
- .ks-banner{font-size:clamp(24px,5.5vw,36px)!important}
-}
-@media (max-width:620px){
- .ks-steer-btn{bottom:calc(10px + env(safe-area-inset-bottom))!important}
- .ks-steer-l{left:calc(10px + env(safe-area-inset-left))!important}
- .ks-steer-r{left:calc(92px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-pedal{bottom:calc(10px + env(safe-area-inset-bottom))!important}
- .ks-pedal-l{left:calc(174px + env(safe-area-inset-left))!important}
- .ks-pedal-r{right:calc(10px + env(safe-area-inset-right))!important}
- .ks-drift-btn{left:calc(174px + env(safe-area-inset-left))!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
- .ks-jump-btn{right:calc(128px + env(safe-area-inset-right))!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
- .ks-weapon-wrap{right:calc(10px + env(safe-area-inset-right))!important}
- .ks-minimap{right:calc(10px + env(safe-area-inset-right))!important}
- .ks-health-pill{padding:5px 9px!important}.ks-health-pill .ks-hpbar{width:44px!important}
- .ks-timer{font-size:20px!important;padding:5px 10px!important}
- .ks-feed{max-width:min(62vw,480px)!important}
-}
-/* ===== 29 Dec fixer final: original HUD layout, koi overlap/kata text nahi =====
-   Upar: board left | health+timer centre | icons+minimap right.
-   Neeche: steer left, BRAKE/GAS pedals, weapon gol bada GAS ke upar, reserve uske upar.
-   Sandesh stack: HUD 10-54 | toast 64 | feed 112 | banner 196 | coach neeche. */
-/* BRAKE/GAS: label sirf JSX <b> ek baar; ::before sirf grip grooves, ::after band */
-.ks-pedal::after{content:none!important;display:none!important}
-.ks-pedal::before{content:""!important;display:block!important;position:absolute;left:16%;right:16%;top:20%;height:30%;background:repeating-linear-gradient(180deg,rgba(255,255,255,.8) 0 4px,transparent 4px 13px);border-radius:6px;opacity:.75;pointer-events:none}
-.ks-pedal b{position:relative;z-index:1;margin-top:16px}
-/* leaderboard chipke nahi: naam ko poori jagah, kills alag column */
-.ks-board{width:158px!important;box-sizing:border-box}
-.ks-board-row{gap:5px!important}
-.ks-board-name{flex:1 1 auto!important;min-width:0!important;max-width:none!important}
-.ks-board-row b{flex:none;min-width:18px!important}
-/* weapon gol bada */
-.ks-weapon-wrap{width:108px!important;bottom:calc(104px + env(safe-area-inset-bottom))!important}
-.ks-weapon-wrap .ks-weapon-btn{width:104px!important;height:104px!important;min-width:104px!important;min-height:104px!important;border-radius:50%!important;overflow:visible!important}
-.ks-reserve-btn{position:absolute!important;right:0!important;left:auto!important;bottom:calc(100% + 8px)!important;min-height:38px!important;max-width:132px}
-.ks-minimap{width:58px!important;height:58px!important;top:calc(84px + env(safe-area-inset-top))!important}
-/* sandesh: text kata nahi — wrap hoga, ellipsis band */
-.ks-toast{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word;z-index:26!important}
-.ks-feed-row{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:break-word;text-align:center;max-width:100%}
-.ks-banner{top:clamp(calc(196px + env(safe-area-inset-top)),32%,270px)!important;padding:0 10px;overflow-wrap:break-word;line-height:1.08}
-.ks-count{top:25%!important}
-/* octo/beast chip centre stack se bahar: board+speed ke neeche left, banner/toast/feed se alag */
-.ks-octo-chip{top:calc(204px + env(safe-area-inset-top))!important;bottom:auto!important;left:calc(12px + env(safe-area-inset-left))!important;transform:none!important;max-width:min(46vw,300px);white-space:nowrap}
-@media (max-height:500px) and (max-width:1024px){
- .ks-weapon-wrap{width:100px!important;bottom:calc(80px + env(safe-area-inset-bottom))!important}
- .ks-weapon-wrap .ks-weapon-btn{width:96px!important;height:96px!important;min-width:96px!important;min-height:96px!important}
- .ks-reserve-btn{min-height:34px!important;bottom:calc(100% + 6px)!important} /* reserve top ~144, minimap bottom 142 — chipke nahi */
- .ks-board{width:148px!important}
- .ks-banner{font-size:clamp(22px,5vw,34px)!important}
-}
-@media (max-width:620px){
- .ks-weapon-wrap{width:88px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important}
- .ks-weapon-wrap .ks-weapon-btn{width:84px!important;height:84px!important;min-width:84px!important;min-height:84px!important}
- .ks-board{width:134px!important}
- .ks-health-pill{padding:5px 7px!important;gap:5px!important}
- .ks-health-pill .ks-hpbar{width:34px!important}
- .ks-health-pill b{min-width:22px!important;font-size:14px!important}
- .ks-timer{font-size:17px!important;padding:5px 8px!important;gap:4px!important}
- .ks-hud-centre{gap:4px!important;max-width:58vw!important}
-}
-@media (orientation:portrait) and (max-width:640px){
- .ks-board{margin-top:54px} /* centre health/timer se board alag, chipka nahi */
- .ks-coach{left:12px!important;transform:none!important;max-width:58vw!important;bottom:calc(150px + env(safe-area-inset-bottom))!important}
- .ks-octo-chip{top:auto!important;bottom:calc(208px + env(safe-area-inset-bottom))!important;left:50%!important;transform:translateX(-50%)!important}
- .ks-banner{font-size:clamp(20px,6vw,30px)!important}
-}
-/* ===== FIX FINAL: SMASHED bada+kisne, countdown naam, last30, result head, loading lobby ===== */
-.ks-respawn{top:30%!important;font-size:clamp(46px,13vh,84px)!important;line-height:1.02;text-shadow:0 5px 0 rgba(4,32,96,.85),0 16px 44px rgba(0,0,0,.55)}
-.ks-respawn .ks-killer{font-family:'Lilita One',sans-serif;font-size:clamp(20px,5.4vh,34px);color:#fff;letter-spacing:.03em}
-.ks-respawn .ks-killer b{text-shadow:0 3px 0 rgba(4,32,96,.9)}
-.ks-count-name{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:6px;font-size:clamp(19px,5vh,30px);letter-spacing:.05em;color:#fff}
-.ks-count-name i{display:inline-block;width:.62em;height:.62em;border-radius:50%;border:3px solid #fff;margin-right:.35em;vertical-align:-.05em}
-.ks-count-name small{font-family:'Outfit Variable',sans-serif;font-size:13px;font-weight:900;letter-spacing:.22em;color:#BAE6FD}
-.ks-timer-low{animation:ks-final-pulse 1s ease-in-out infinite}
-@keyframes ks-final-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
-.ks-result-head{display:flex;align-items:center;gap:7px;padding:0 10px 3px;font-size:9.5px;font-weight:900;letter-spacing:.16em;color:#7DD3FC}
-.ks-result-head span:nth-child(1){width:18px;flex:none;text-align:center}
-.ks-result-head span:nth-child(2){width:22px;flex:none}
-.ks-result-head span:nth-child(3){flex:1;min-width:0}
-.ks-bootload-map{display:block;margin-top:8px;font-size:15px;letter-spacing:.14em;color:#7DD3FC}
-.ks-bootload-racers{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;max-width:min(72vw,560px)}
-.ks-bootload-racer{display:inline-flex;align-items:center;gap:6px;background:rgba(8,32,84,.72);border:1.5px solid rgba(255,255,255,.55);border-radius:999px;padding:3px 11px 3px 5px;font-family:'Outfit Variable',sans-serif;font-size:12.5px;font-weight:900;color:#fff}
-.ks-bootload-racer i{width:14px;height:14px;border-radius:50%;border:2px solid #fff;flex:none}
-
-/* ===== Candy/Desert round: portrait/tall HUD, banner band, weapon name, result, vignette ===== */
-.ks-weapon-name{display:block!important}
-.ks-weapon-btn .ks-weapon-range{display:block!important}
-.ks-bootload{animation:none!important}
-.ks-lowhp{background:radial-gradient(ellipse at center,transparent 58%,rgba(220,20,50,.34) 100%)!important;box-shadow:inset 0 0 70px rgba(220,20,50,.42)!important}
-@media (orientation:portrait) and (max-width:620px){
- .ks-drift-btn{left:calc(50vw - 64px)!important}
- .ks-jump-btn{right:calc(50vw - 64px)!important}
- .ks-board{width:158px!important}
- .ks-feed{left:auto!important;right:12px!important;transform:none!important;top:calc(150px + env(safe-area-inset-top))!important;max-width:52vw!important}
- .ks-result29-body{grid-template-columns:1fr!important}
- .ks-result-head span:nth-child(4){width:38px;flex:none}
- .ks-result-head span:nth-child(5){width:58px;flex:none}
- .ks-result-head span:nth-child(6){width:56px;flex:none;text-align:right}
-}
-@media (min-height:501px) and (min-width:621px){
- .ks-steer-r{right:calc(134px + env(safe-area-inset-right))!important}
-}
-.ks-octo-chip{top:auto!important;bottom:calc(196px + env(safe-area-inset-bottom))!important}
-@media (max-height:500px){.ks-coach{bottom:calc(118px + env(safe-area-inset-bottom))!important}}
-/* control-size setting (bug 55): upar ke mobile blocks transform:none!important
-   se --ks-ctl scale maar dete the — setting mobile par kuch karti hi nahi thi.
-   Ye FINAL block scale wapas lagata hai; origin kinare par taaki 130% par
-   button screen se bahar na jaaye, andar ki taraf badhe. Weapon wrap scale
-   hota hai, andar wala button nahi (double scale nahi). */
-.ks-steer-btn{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom left!important}
-.ks-pedal{transform:scale(var(--ks-ctl,1))!important}
-.ks-pedal-l{transform-origin:bottom left!important}
-.ks-pedal-r{transform-origin:bottom right!important}
-.ks-drift-btn{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom left!important}
-.ks-jump-btn{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom right!important}
-.ks-weapon-wrap{transform:scale(var(--ks-ctl,1))!important;transform-origin:bottom right!important}
-.ks-weapon-wrap .ks-weapon-btn{transform:none!important}
-
-/* ===== HUD/BANNER/TIMER/FPS team5 final (sabse last) =====
-   Health sirf sir-wale bar par (HUD pill gaya); crown chip har width par;
-   stack: toast 58 | feed 98 (max2) | banner 158+ — overlap nahi. */
-.ks-hud-centre{flex-wrap:wrap!important;gap:6px!important;max-width:min(560px,72vw)!important}
-.ks-crown-chip{display:flex!important;flex:none!important;font-size:11px!important;padding:2px 9px!important}
-.ks-status-chip{display:flex;align-items:center;gap:4px;background:rgba(8,32,84,.84);border:2px solid rgba(255,255,255,.9);border-radius:999px;padding:4px 10px;color:#fff}
-.ks-status-chip small{font-size:9.5px;font-weight:900;letter-spacing:.08em}
-.ks-you-tag{flex:none;background:#17365D;color:#FDE047;font-size:8.5px;font-weight:900;letter-spacing:.08em;border-radius:5px;padding:1px 4px}
-.ks-timer{min-width:104px!important}
-.ks-fps{display:flex!important;flex-direction:column;align-items:flex-end;gap:0;font-size:11px!important;line-height:1.3;padding:2px 8px!important;color:#fff;font-weight:900}
-.ks-minimap{top:calc(98px + env(safe-area-inset-top))!important;width:54px!important;height:54px!important}
-.ks-toast{top:calc(58px + env(safe-area-inset-top))!important;z-index:26!important}
-.ks-feed{top:calc(98px + env(safe-area-inset-top))!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;align-items:center!important;max-width:min(52vw,480px)!important;z-index:24!important}
-.ks-feed-row:nth-child(n+3){display:none!important}
-.ks-banner{top:clamp(calc(158px + env(safe-area-inset-top)),34%,260px)!important;z-index:27!important}
-.ks-weapon-wrap{width:84px!important;bottom:calc(88px + env(safe-area-inset-bottom))!important;gap:4px!important}
-.ks-weapon-wrap .ks-weapon-btn{width:76px!important;height:76px!important;min-width:76px!important;min-height:76px!important}
-.ks-weapon-name{display:block!important;max-width:96px!important;font-size:11.5px!important;font-weight:900;line-height:1.15;padding:2px 8px!important;border-radius:999px;background:rgba(11,16,38,.9);border:2px solid rgba(255,255,255,.9);color:#fff;text-align:center;white-space:normal}
-.ks-reserve-btn{min-height:34px!important;padding:2px 8px 2px 4px!important;gap:4px!important}
-.ks-reserve-btn svg{width:18px!important;height:18px!important}
-.ks-reserve-btn b{font-size:8px!important}
-.ks-reserve-btn small{font-size:9.5px!important}
-.ks-coach{display:flex!important;bottom:calc(140px + env(safe-area-inset-bottom))!important;max-width:min(56vw,480px)!important;font-size:13px!important}
-@media (max-height:500px){
- .ks-feed{top:calc(92px + env(safe-area-inset-top))!important}
- .ks-banner{top:calc(146px + env(safe-area-inset-top))!important;font-size:clamp(22px,5.5vw,34px)!important}
- .ks-weapon-wrap{width:76px!important;bottom:calc(80px + env(safe-area-inset-bottom))!important}
- .ks-weapon-wrap .ks-weapon-btn{width:68px!important;height:68px!important;min-width:68px!important;min-height:68px!important}
- .ks-minimap{width:48px!important;height:48px!important;top:calc(94px + env(safe-area-inset-top))!important}
- .ks-coach{bottom:calc(108px + env(safe-area-inset-bottom))!important}
-}
-@media (max-width:620px){
- .ks-weapon-wrap{width:72px!important;bottom:calc(76px + env(safe-area-inset-bottom))!important}
- .ks-weapon-wrap .ks-weapon-btn{width:64px!important;height:64px!important;min-width:64px!important;min-height:64px!important}
- .ks-weapon-name{font-size:10.5px!important;max-width:84px!important}
- .ks-coach{max-width:74vw!important}
- .ks-timer{min-width:92px!important}
-}
-@media (orientation:portrait) and (max-width:620px){
- .ks-feed{left:50%!important;right:auto!important;transform:translateX(-50%)!important;top:calc(112px + env(safe-area-inset-top))!important;max-width:78vw!important}
- .ks-banner{top:30%!important}
-}
-
-/* ===== DESKTOP TOUCH/BUTTONS final (51/52/56/32/33): ye layer SABSE LAST hai,
-   .ks-root prefix = purane single-class !important rules se zyada specificity ===== */
-.ks-kbd-hint{display:none}
-/* touch hai (phone ya touch-laptop): buttons halke, dabane par poore saaf */
-@media (any-pointer:coarse){
- .ks-root .ks-steer-btn,.ks-root .ks-pedal,.ks-root .ks-drift-btn,.ks-root .ks-jump-btn,.ks-root .ks-weapon-wrap .ks-weapon-btn,.ks-root .ks-reserve-btn{opacity:.66!important}
- .ks-root .ks-steer-btn:active,.ks-root .ks-pedal:active,.ks-root .ks-drift-btn:active,.ks-root .ks-jump-btn:active,.ks-root .ks-weapon-wrap .ks-weapon-btn:active,.ks-root .ks-reserve-btn:active{opacity:1!important}
-}
-/* primary touch (tablet): compact, thumb zone neeche */
-@media (pointer:coarse){
- .ks-root .ks-steer-btn{width:72px!important;height:72px!important;bottom:calc(90px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-drift-btn,.ks-root .ks-jump-btn{width:56px!important;height:56px!important;bottom:calc(80px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-weapon-wrap{width:92px!important;bottom:calc(78px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-weapon-wrap .ks-weapon-btn{width:88px!important;height:88px!important;min-width:88px!important;min-height:88px!important}
- .ks-root .ks-weapon-name{font-size:10px!important;padding:2px 8px!important}
- .ks-root .ks-pedal::before{display:none!important}
- .ks-root .ks-pedal b{margin-top:0!important;font-size:13px!important}
-}
-/* phone landscape: 8 button compact — band top 144px (390h ka 37%),
-   reserve weapon ke bagal me, JUMP usse clear (takraav khatam), naam chip band */
-@media (pointer:coarse) and (max-height:500px) and (max-width:1024px){
- .ks-root .ks-steer-btn{width:68px!important;height:68px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-steer-l{left:calc(10px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-root .ks-steer-r{left:calc(86px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-root .ks-pedal{bottom:calc(10px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-pedal-l{left:calc(164px + env(safe-area-inset-left))!important;right:auto!important;width:104px!important;height:50px!important}
- .ks-root .ks-pedal-r{right:calc(10px + env(safe-area-inset-right))!important;left:auto!important;width:116px!important;height:54px!important}
- .ks-root .ks-drift-btn{width:54px!important;height:54px!important;left:calc(164px + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-jump-btn{width:54px!important;height:54px!important;right:calc(210px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-weapon-wrap{width:76px!important;bottom:calc(72px + env(safe-area-inset-bottom))!important;right:calc(10px + env(safe-area-inset-right))!important}
- .ks-root .ks-weapon-wrap .ks-weapon-btn{width:72px!important;height:72px!important;min-width:72px!important;min-height:72px!important}
- .ks-root .ks-weapon-name{display:none!important}
- .ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 8px)!important;left:auto!important;bottom:8px!important;min-width:0!important;min-height:38px!important;max-width:108px!important;padding:3px 8px 3px 4px!important}
- .ks-root .ks-coach{display:flex!important;bottom:calc(132px + env(safe-area-inset-bottom))!important;max-width:min(46vw,460px)!important}
-}
-/* phone portrait (root rotate hokar landscape frame me hai): wahi compact cluster */
-@media (pointer:coarse) and (orientation:portrait) and (max-width:620px){
- .ks-root .ks-steer-btn{width:60px!important;height:60px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-steer-l{left:calc(10px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-root .ks-steer-r{left:calc(78px + env(safe-area-inset-left))!important;right:auto!important}
- .ks-root .ks-pedal{bottom:calc(10px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-pedal-l{left:calc(146px + env(safe-area-inset-left))!important;right:auto!important;width:88px!important;height:48px!important}
- .ks-root .ks-pedal-r{right:calc(10px + env(safe-area-inset-right))!important;left:auto!important;width:100px!important;height:52px!important}
- .ks-root .ks-drift-btn{width:52px!important;height:52px!important;left:calc(146px + env(safe-area-inset-left))!important;right:auto!important;bottom:calc(66px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-jump-btn{width:52px!important;height:52px!important;right:calc(202px + env(safe-area-inset-right))!important;left:auto!important;bottom:calc(68px + env(safe-area-inset-bottom))!important}
- .ks-root .ks-weapon-wrap{width:72px!important;bottom:calc(68px + env(safe-area-inset-bottom))!important;right:calc(10px + env(safe-area-inset-right))!important}
- .ks-root .ks-weapon-wrap .ks-weapon-btn{width:68px!important;height:68px!important;min-width:68px!important;min-height:68px!important}
- .ks-root .ks-weapon-name{display:none!important}
- .ks-root .ks-reserve-btn{position:absolute!important;right:calc(100% + 8px)!important;left:auto!important;bottom:6px!important;min-width:0!important;min-height:36px!important;max-width:104px!important;padding:3px 8px 3px 4px!important}
- .ks-root .ks-coach{display:flex!important;bottom:calc(132px + env(safe-area-inset-bottom))!important}
-}
-/* desktop (bada screen, mouse, koi touchscreen nahi): touch buttons gayab, keyboard hint.
-   Touch-laptop (any-pointer:coarse) is rule se bahar — wahan buttons dikhte rahenge. */
-@media (pointer:fine) and (hover:hover) and (min-width:768px) and (not (any-pointer:coarse)){ /* desktop touch gap band */
- .ks-root .ks-steer-btn,.ks-root .ks-pedal,.ks-root .ks-drift-btn,.ks-root .ks-jump-btn,.ks-root .ks-weapon-wrap{display:none!important}
- .ks-root .ks-kbd-hint{display:block;position:absolute;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:25;pointer-events:none;white-space:nowrap;padding:7px 16px;border-radius:999px;background:rgba(8,32,84,.72);border:2px solid rgba(255,255,255,.75);color:#fff;font-size:13px;font-weight:800;box-shadow:0 5px 16px rgba(4,32,96,.4)}
- .ks-root .ks-kbd-hint b{color:#F5B921}
- .ks-root .ks-coach{display:flex!important;bottom:calc(56px + env(safe-area-inset-bottom))!important}
-}
-
-/* ===== Menu/Garage/Result premium clean (29 Dec) ===== */
-.ks-g27-info{display:block;font-size:9.5px;font-weight:700;line-height:1.25;color:#BAE6FD;text-align:center;max-width:100%}
-.ks-g27-card{gap:2px!important}
-.ks-g27-select-loot{font-size:14px!important;line-height:1.25;white-space:normal!important;opacity:.92}
-.ks-g27-select:disabled{cursor:default}
-.ks-podium-kart{position:relative;display:block;width:72px;max-width:92%;margin:0 auto}
-.ks-result29-first .ks-podium-kart{width:88px}
-.ks-podium-kart svg{width:100%;display:block;filter:drop-shadow(0 5px 7px rgba(2,6,24,.45))}
-.ks-podium-kart .ks-result29-rankbadge{right:-4px;bottom:0}
-.ks-level-badge{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:linear-gradient(180deg,#FFD23F,#FF8A00);color:#431407;font-size:9.5px;font-style:normal;font-weight:900;letter-spacing:.06em;vertical-align:2px;white-space:nowrap}
-.ks-result29-menu-confirm{background:linear-gradient(180deg,#F87171,#DC2626)!important;border-color:#FECACA!important}
-@media (max-height:430px){.ks-podium-kart{width:56px}.ks-result29-first .ks-podium-kart{width:68px}.ks-g27-info{font-size:8.5px}}
-
-
-/* ===== 29 Dec fix list final: minimap bada, DRIFT bada, board naam, countdown band, safe-area, signage HUD peeche ===== */
-.ks-hud-top{z-index:45!important}
-.ks-banner-netwarn{top:clamp(calc(300px + env(safe-area-inset-top)),46%,380px)!important} /* banner netwarn se takraye nahi */
-.ks-board{width:176px!important}
-.ks-board-name{flex:1 1 auto!important;min-width:0!important}
-.ks-board-crown{flex:none;display:inline-flex}
-.ks-board-row b{flex:none}
-.ks-minimap{width:78px!important;height:78px!important;right:calc(12px + env(safe-area-inset-right))!important;top:calc(98px + env(safe-area-inset-top))!important}
-.ks-minimap i{width:9px!important;height:9px!important}
-.ks-minimap i.ks-mini-me{width:13px!important;height:13px!important}
-@media (max-height:500px){.ks-minimap{width:64px!important;height:64px!important}}
-.ks-root .ks-drift-btn small{font-size:14px!important;font-weight:900;letter-spacing:.06em}
-.ks-pedal-r small{display:block;font-size:8px;font-weight:900;letter-spacing:.08em;opacity:.9}
-.ks-counting .ks-steer-btn,.ks-counting .ks-pedal,.ks-counting .ks-drift-btn,.ks-counting .ks-jump-btn,.ks-counting .ks-weapon-wrap{pointer-events:none!important;opacity:.45!important}
-.ks-steer-btn.ks-pressed{opacity:1!important;background:rgba(245,185,33,.92)!important;color:#17365D!important;box-shadow:0 0 0 4px rgba(245,185,33,.55),0 6px 18px rgba(4,32,96,.4)!important}
-.ks-banner,.ks-feed,.ks-toast{left:calc(8px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right))}
-.ks-feed{left:50%!important;right:auto!important;max-width:min(52vw,480px,calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
-.ks-netwarn{max-width:min(92vw,560px,calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
-.ks-weapon-wrap{right:calc(12px + env(safe-area-inset-right))!important}
-
-/* ===== 29 Dec HUD audit final (sabse last): board contrast/width, centre wrap,
-   coach-countdown, octo chip, tablet + control-size 130% overlap ===== */
-/* leaderboard: halka .38 alpha board safed/bर्फ par dhul jata tha — gehra neela,
-   YOU row sona+navy (purana transparent+yellow !important yahan haarta hai) */
-.ks-root .ks-board{background:rgba(16,58,128,.82)!important;border-color:rgba(255,255,255,.9)!important}
-.ks-root .ks-board-row:nth-child(even){background:rgba(255,255,255,.09)!important}
-.ks-root .ks-board .ks-board-me{background:linear-gradient(180deg,#FDE047,#F5B921)!important;color:#17365D!important;text-shadow:none!important}
-.ks-root .ks-board .ks-board-me .ks-board-name,.ks-root .ks-board .ks-board-me b{color:#17365D!important}
-@media (max-width:700px){.ks-root .ks-board{width:152px!important}}
-@media (max-width:640px){.ks-root .ks-board{width:148px!important}}
-/* centre stack board/icons ke beech hi rahe: crown board me dikhta hai,
-   chhoti screen par status sirf icon (text wrap karke timer neeche dhakelta tha) */
-@media (max-width:900px){
- .ks-root .ks-crown-chip{display:none!important}
- .ks-root .ks-hud-centre{flex-wrap:nowrap!important;max-width:max(190px,calc(100vw - 316px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
-}
-@media (max-width:700px){
- .ks-root .ks-status-chip small{display:none!important}
- .ks-root .ks-status-chip{gap:5px!important;padding:4px 8px!important}
-}
-/* countdown naam coach ke peeche kata tha — coach GO ke baad hi */
-.ks-root.ks-counting .ks-coach{display:none!important}
-@media (max-width:700px){
- .ks-root .ks-coach{max-width:min(42vw,300px)!important;font-size:12px!important;padding:6px 12px!important}
-}
-/* octo/beast chip board+speed ke neeche left (pehle bottom:196 board par baithta tha) */
-@media (orientation:landscape){
- .ks-root .ks-octo-chip{top:calc(224px + env(safe-area-inset-top))!important;bottom:auto!important;left:calc(12px + env(safe-area-inset-left))!important;right:auto!important;transform:none!important;font-size:13px!important;padding:2px 12px 2px 5px!important;max-width:min(46vw,280px)!important}
- .ks-root .ks-octo-chip img{height:24px!important}
-}
-@media (orientation:landscape) and (max-height:360px){
- .ks-root .ks-octo-chip{top:calc(210px + env(safe-area-inset-top))!important;font-size:11.5px!important;padding:2px 8px 2px 3px!important;max-width:148px!important;gap:5px!important}
- .ks-root .ks-octo-chip img{height:20px!important}
-}
-/* banner: lamba text (GIFT Lv3) chhoti screen par kata/wrap na ho */
-.ks-root .ks-banner{max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));margin:0 auto;text-wrap:balance}
-@media (max-width:640px){.ks-root .ks-banner{font-size:clamp(20px,5vw,28px)!important}}
-/* toast 2-line ho to feed/banner neeche sarak jayein, upar chipke nahi */
-@media (max-height:500px){
- .ks-root:has(.ks-toast) .ks-feed{top:calc(116px + env(safe-area-inset-top))!important}
- .ks-root:has(.ks-toast) .ks-banner{top:calc(170px + env(safe-area-inset-top))!important}
- .ks-root:has(.ks-toast) .ks-banner-netwarn{top:clamp(calc(300px + env(safe-area-inset-top)),46%,380px)!important}
-}
-/* 568x320: netwarn/status + banner screen ke andar hi rahein, neeche kate nahi */
-@media (max-height:360px){
- .ks-root>div[role="status"]:not(.ks-coach){top:calc(214px + env(safe-area-inset-top))!important}
- .ks-root .ks-banner.ks-banner-netwarn{top:calc(248px + env(safe-area-inset-top))!important;font-size:22px!important}
-}
-/* tablet/tall touch: JUMP steer-r se, weapon-name TURBO pedal se clear */
-@media (pointer:coarse) and (min-height:501px){
- .ks-root .ks-jump-btn{right:calc(214px + env(safe-area-inset-right))!important}
- .ks-root .ks-weapon-wrap{bottom:calc(20px + 76px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
-}
-/* control-size 70-130%: bagal wale button scale ke hisaab se sarakte hain,
-   100% par purani jagah bilkul wahi (formula 100% = purana number) */
-@media (pointer:coarse) and (max-height:500px) and (max-width:1024px){
- .ks-root .ks-steer-r{left:calc(18px + 68px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
- .ks-root .ks-pedal-l,.ks-root .ks-drift-btn{left:calc(28px + 136px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
- .ks-root .ks-drift-btn{bottom:calc(18px + 50px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
- .ks-root .ks-jump-btn{right:calc(18px + 192px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;bottom:calc(14px + 54px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
- .ks-root .ks-weapon-wrap{bottom:calc(18px + 54px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
-}
-@media (pointer:coarse) and (orientation:portrait) and (max-width:620px){
- .ks-root .ks-steer-r{left:calc(18px + 60px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
- .ks-root .ks-pedal-l,.ks-root .ks-drift-btn{left:calc(26px + 120px*var(--ks-ctl,1) + env(safe-area-inset-left))!important}
- .ks-root .ks-drift-btn{bottom:calc(18px + 48px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
- .ks-root .ks-jump-btn{right:calc(18px + 184px*var(--ks-ctl,1) + env(safe-area-inset-right))!important;bottom:calc(16px + 52px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
- .ks-root .ks-weapon-wrap{bottom:calc(16px + 52px*var(--ks-ctl,1) + env(safe-area-inset-bottom))!important}
-}
-/* toast/coach pop animation translateX(-50%) kha jata tha — chip right jump karke
-   FPS/minimap par chadhta tha; centre wala pop alag */
-@keyframes ks-pop-c{from{transform:translateX(-50%) scale(.7);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
-.ks-root .ks-toast,.ks-root .ks-coach{animation:ks-pop-c .3s ease}
-@media (max-width:700px){
- .ks-root .ks-toast{max-width:max(190px,calc(100vw - 336px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important;font-size:13px!important;padding:4px 10px!important}
- .ks-root .ks-feed{max-width:max(190px,calc(100vw - 336px - env(safe-area-inset-left) - env(safe-area-inset-right)))!important}
-}
-/* keyboard focus dikhe; reduced-motion par banner/toast/coach hilna band */
-.ks-root button:focus-visible,.ks-root a:focus-visible{outline:3px solid #F5B921!important;outline-offset:2px}
-@media (prefers-reduced-motion:reduce){
- .ks-root .ks-banner,.ks-root .ks-toast,.ks-root .ks-feed-row,.ks-root .ks-coach-pulse,.ks-root .ks-timer-low{animation:none!important}
-}
-`}</style>
+      <style>{KART_INLINE_CSS}</style>
     </main>
   );
 }

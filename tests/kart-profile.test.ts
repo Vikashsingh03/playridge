@@ -94,3 +94,19 @@ test("server profile seal: bootstrap clamped, step deltas capped, chain wins", a
     { aud: KART_PROFILE_AUD, nowMs: now + 90000_000, allowExpired: true });
   assert.ok(expiredPrev);
 });
+
+test("mqtt verify binding: username/clientId match token claims or deny", async () => {
+  const { signKartToken, mqttVerifyBindingOk, KART_MQTT_AUD } =
+    await import("../lib/kart-token-server");
+  const now = 1_800_000_000_000;
+  const { claims } = signKartToken(
+    { aud: KART_MQTT_AUD, sub: "me-abc", room: "1ABCD2", role: "host", ttlSec: 600 },
+    "test-secret", now);
+  const username = "kart:1ABCD2:me-abc";
+  const clientId = `playridge-kart-me-abc-${claims.jti.slice(0, 8)}`;
+  assert.equal(mqttVerifyBindingOk(claims, { username, clientId }), true);
+  assert.equal(mqttVerifyBindingOk(claims, {}), true); // broker fields na bheje: token-only
+  assert.equal(mqttVerifyBindingOk(claims, { username: "kart:1ABCD2:someone-else" }), false);
+  assert.equal(mqttVerifyBindingOk(claims, { username: "kart:2ZZZZ9:me-abc" }), false);
+  assert.equal(mqttVerifyBindingOk(claims, { clientId: "playridge-kart-me-abc-deadbeef" }), false);
+});

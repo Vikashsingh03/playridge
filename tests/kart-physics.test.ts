@@ -79,6 +79,7 @@ test("drift: needs slip, tiers pay 0.95 / 1.5, air release pays nothing", () => 
 test("knockback: capped, shield-scaled, decays slower in air / on snow", () => {
   const kb = addKnockback({ x: 700, z: 0 }, 720, 0);
   assert.ok(Math.hypot(kb.x, kb.z) <= PHYS.knockbackCap + 1e-9);
+  assert.equal(PHYS.knockbackCap, 520); // veer fix: ladai me kart phenkna band
   assert.equal(addKnockback({ x: 0, z: 0 }, 400, 0, true).x, 100);
   const ground = decayKnockback({ x: 400, z: 0 }, 0.25, "asphalt", true);
   const air = decayKnockback({ x: 400, z: 0 }, 0.25, "asphalt", false);
@@ -184,9 +185,9 @@ test("collision radius: ek canonical radius — wall/kart/projectile/blast", asy
   const { projectileHitsKart, blastHitsKart } = await import("../app/games/kart-smash/physics");
   // visual kart ~144 wide (half 72) race scale par; radius uska core hai,
   // purane 26/36 se bada, par deck (~289) par do kart pass kar sakein itna chhota
-  assert.equal(PHYS.kartRadius, 44);
+  assert.equal(PHYS.kartRadius, 36);
   assert.equal(PHYS.kartDiameter, 2 * PHYS.kartRadius);
-  assert.ok(PHYS.kartRadius < 72 && 2 * PHYS.kartDiameter < 289);
+  assert.ok(PHYS.kartRadius < 55 && 2 * PHYS.kartDiameter < 361);
   // wall: centre wall face se kartRadius door rukta hai (outer/inner ek jaise)
   const wall = resolveCircleAabb({ x: -30, z: 0, radius: PHYS.kartRadius, box: { x: 0, z: 0, w: 26, d: 800 } });
   assert.ok(wall && Math.abs(wall.x - (-(13 + PHYS.kartRadius))) < 1e-9);
@@ -196,7 +197,7 @@ test("collision radius: ek canonical radius — wall/kart/projectile/blast", asy
   assert.equal(kartKartCollision({ x: 0, z: 0, vx: 0, vz: 0 }, { x: PHYS.kartDiameter + 1, z: 0, vx: 0, vz: 0 }), null);
   // projectile: kartRadius+projRadius ke andar hit (purana flat 40 side-shot miss karta tha)
   assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.projRadius - 1, 0, 0, 0, "bullet"), true);
-  assert.equal(projectileHitsKart(45, 0, 0, 0, "rocket"), true); // 45 > purana 40, ab hit
+  assert.equal(projectileHitsKart(41, 0, 0, 0, "rocket"), true); // radius 36+6 ke andar hit
   assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.projRadius + 1, 0, 0, 0, "bullet"), false);
   assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.mineRadius - 1, 0, 0, 0, "mine"), true);
   assert.equal(projectileHitsKart(PHYS.kartRadius + PHYS.mineRadius + 1, 0, 0, 0, "mine"), false);

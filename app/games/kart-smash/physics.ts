@@ -25,19 +25,17 @@ export const PHYS = {
   /* Ek hi canonical collision radius — wall, kart-kart, projectile,
      blast, pickup sab isi se bante hain (pehle 26/36/40/80 alag-alag the:
      outer wall par kart andar ghusta, goli visual se takra kar bhi miss).
-     Visual kart race scale 1.08 par ~144 chauda x ~211 lamba hai
-     (half 72 x 105, racers.ts bounding box se naapa), par deck/tunnel
-     sirf ~289/306 chaudi hai — poora visual radius rakha toh do kart
-     deck par pass hi nahi kar payenge. 44 = body-shell/side-pod core
-     (~61% visual half-width): tyre/wing forgiving overlap, par nose/
-     side ab deewar ke andar gayab nahi hota. */
-  kartRadius: 44,
-  kartDiameter: 88, // = 2 * kartRadius, kart-vs-kart contact distance
+     Visual kart race scale 0.82 par ~109 chauda x ~160 lamba hai
+     (half ~55 x 80). 36 = body-shell/side-pod core (~65% visual
+     half-width): tyre/wing forgiving overlap, par nose/side deewar
+     ke andar gayab nahi hota. Arena wapas 3200, deck ~361 chaudi. */
+  kartRadius: 36, // 29 Dec: visual kart 1.08->0.82 scale (~109 chauda, half ~55), core radius usi hisaab se 44->36
+  kartDiameter: 72, // = 2 * kartRadius, kart-vs-kart contact distance
   projRadius: 6, // bullet/rocket body radius; hit = kartRadius + ye
   mineRadius: 18, // lobbed bomb body; trigger = kartRadius + ye
   airGrip: 0.25, // lateral grip while airborne (page.tsx)
   airTurnMul: 0.30, // steering authority while airborne (page.tsx)
-  knockbackCap: 780, // NEW: dhol 720 / big blast 620 / ram 420 currently stack uncapped
+  knockbackCap: 520, // ladai me kart phenkna band: cap 780 par gaadi bina input kahin aur jaati thi (veer)
   wallRestitution: 0.2, // NEW: walls currently zero the normal velocity (dead stop)
   kartRestitution: 0.35, // page.tsx rel*0.55 both sides == restitution ~0.10
 } as const;
@@ -479,7 +477,7 @@ export const CAM_MIN_DIST = 130;
    kart ke andar kabhi nahi. */
 export function cameraOcclusion(lastHit: number, camDist: number, kartY: number, kind: "deck" | "solid" = "solid"): { pull: number; drop: number } {
   if (lastHit < 0) return { pull: 0, drop: 0 };
-  const need = lastHit + 0.07;
+  const need = lastHit + Math.min(0.07, 18 / Math.max(1, camDist)); /* margin world units me: pehle camDist ke saath badh kar agle occluder me ghusta tha */
   if (kind === "deck" && kartY < 108) {
     /* flyover ke NEECHE jump (apex 84-105): purana kartY<60 shart jump par
        solid-pull par gir jata tha — camera deck slab band mein aakar page

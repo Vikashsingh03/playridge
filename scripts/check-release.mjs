@@ -47,8 +47,8 @@ async function page(path) {
     "Check page script nonces on " + path,
   );
   assert.ok(
-    /<title>[^<]*KhelPop/.test(html),
-    path + " does not serve the KhelPop app",
+    /<title>[^<]*(KhelPop|Play[Rr]idge)/.test(html), /* rebrand ke baad title PlayRidge hai */
+    path + " does not serve the PlayRidge app",
   );
   const canonical = html.match(/rel="canonical" href="([^"]+)"/)?.[1];
   assert.ok(

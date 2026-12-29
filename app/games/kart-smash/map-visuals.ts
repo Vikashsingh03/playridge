@@ -30,8 +30,8 @@ export type MapThemeId = "snow" | "desert" | "candy";
 /** Bigger premium gift: was 54 x 1.6 = ~86 units with a flat yellow "?"
  *  sprite. 118 units reads clearly at chase-cam distance (~0.7 kart lengths)
  *  without blocking the road. Holder Y keeps the base floating ~17 units. */
-export const GIFT_BOX_SIZE = 118;
-export const GIFT_HOLDER_Y = 76; // was 42 (holder.position.y = GIFT_HOLDER_Y + bob)
+export const GIFT_BOX_SIZE = 96; /* 29 Dec: chhote kart ke hisaab se, road par bada block nahi */
+export const GIFT_HOLDER_Y = 64; // was 42 (holder.position.y = GIFT_HOLDER_Y + bob)
 
 /** Closer chase camera. Current page.tsx: dist 505+speed*34, height 240+,
  *  look-ahead 150, FOV 54 — kart looks small/far in screenshots.
@@ -50,9 +50,12 @@ export const GIFT_HOLDER_Y = 76; // was 42 (holder.position.y = GIFT_HOLDER_Y + 
  *  and the spawn/reset camPos distance 620/560 -> 430. Keep the existing
  *  occlusion pull-in and arena clamp untouched. */
 export const CAMERA_CLOSE = {
-  dist: 300, height: 155, lookAhead: 88, lookY: 42, fov: 53,
-  tunnelDist: 270, tunnelHeight: 118, countDist: 300, countHeight: 150,
-  narrowScale: 1.1, midScale: 1.04, spawnDist: 288 /* spawn camera close: chase dist 300 se paas, unchaai page me 172 */,
+  /* phone recording saboot: camera bahut uncha/door, kart chhota — paas+neecha,
+     lookAhead kam taaki kart screen par bada aur centre ke paas rahe */
+  /* 29 Dec: camera thoda peeche+ooncha — chhota kart, phaila map, sadak aage saaf */
+  dist: 304, height: 164, lookAhead: 98, lookY: 34, fov: 56,
+  tunnelDist: 272, tunnelHeight: 126, countDist: 304, countHeight: 160,
+  narrowScale: 1.05, midScale: 1.02, spawnDist: 292,
 } as const;
 
 /** Clean pedals: kills the weird dot grid (the <i> dots), replaces it with a

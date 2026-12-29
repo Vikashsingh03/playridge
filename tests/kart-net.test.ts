@@ -4,7 +4,7 @@ import {
   normalizeRoomCode, brokerFromCode, sanitizeInput, sanitizeKartRow,
   sanitizeMembers, sanitizeRoster, assignCharacters, migrationRank,
   migrationDelayMs, shouldMigrate, interpAlpha, interpPos, pingQuality, streakToast,
-  respawnGraceBlocks, clearHeldInput,
+  respawnGraceBlocks, clearHeldInput, wrapAngle,
 } from "../app/games/kart-smash/lib";
 
 test("room code: spaces/dashes/lowercase normalize, typos rejected", () => {
@@ -29,11 +29,15 @@ test("input clamp: axes unit circle, buttons strict booleans, no position fields
 
 test("state row clamp: hp/kills/ammo/pos bounded", () => {
   const r = sanitizeKartRow([99999, -99999, 9999, 99999, 500, 1, 500, -3, 99, 500, 999, 99, 99999, 1e9, 99, 500], 1600);
-  assert.deepEqual(r, [1800, -1800, 600, 4000, 100, 1, 99, 0, 4, 4, 63, 5, 2000, 99999, 4, 0, 0]);
+  assert.deepEqual(r, [1800, -1800, 600, -532, 100, 1, 99, 0, 4, 4, 63, 5, 2000, 99999, 4, 0, 0, 0, 0, 0]); // angle wrapped, purana +-4000 clamp nahi
   // respawn tenths (index 16) survives, clamped 0..100
   assert.equal(sanitizeKartRow([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 25], 1600)[16], 25);
   assert.equal(sanitizeKartRow([0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0, 0, 9999], 1600)[16], 100);
-  assert.equal(sanitizeKartRow("junk", 1600).length, 17);
+  assert.equal(sanitizeKartRow("junk", 1600).length, 20);
+  // guest HUD timers (17 fireCd hundredths, 18 octo, 19 beast tenths) survive + clamp
+  const tr = sanitizeKartRow([0,0,0,0,100,1,0,0,3,10,48,-1,0,0,0,0,0,65,73,9999], 1600);
+  assert.deepEqual(tr.slice(17), [65, 73, 150]);
+  assert.deepEqual(sanitizeKartRow([0,0,0,0,100,1,0,0,3,10,0,-1,0,0,0,0], 1600).slice(17), [0, 0, 0]); // purana host: timers 0
   // beast flag is bit 32: it must survive the clamp (0..63), alone and combined
   assert.equal(sanitizeKartRow([0, 0, 0, 0, 100, 1, 0, 0, 0, 0, 32, -1, 0, 0, 0, 0], 1600)[10], 32);
   assert.equal(sanitizeKartRow([0, 0, 0, 0, 100, 1, 0, 0, 0, 0, 63, -1, 0, 0, 0, 0], 1600)[10], 63);
@@ -385,4 +389,13 @@ test("gift rows: index 32+ guest tak pahunche, cap/clamp/allowlist sahi", async 
   // rogue host flood: cap 64 se aage nahi
   assert.equal(sanitizePickupRows(Array(500).fill([0, 0, 0, 0]), 1360, 9).length, 64);
   assert.deepEqual(sanitizePickupRows("junk", 1360, 9), []);
+});
+
+test("wrapAngle: many turns stay in [-pi, pi], guest orientation freeze nahi", () => {
+  for (const turns of [1, 5, 50, -50]) {
+    const a = wrapAngle(0.7 + turns * Math.PI * 2);
+    assert.ok(Math.abs(a - 0.7) < 1e-9, `${turns} turns -> ${a}`);
+  }
+  assert.equal(wrapAngle(NaN), 0);
+  assert.ok(Math.abs(wrapAngle(Math.PI * 3) - Math.PI) < 1e-9 || Math.abs(wrapAngle(Math.PI * 3) + Math.PI) < 1e-9);
 });

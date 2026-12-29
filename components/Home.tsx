@@ -23,7 +23,6 @@ import {
 } from "lucide-react";
 import { artwork, games, url, type Game } from "@/lib/games";
 import { useArcade, Daily, Timer } from "./Arcade";
-import { goLandscapeFromTap } from "@/lib/landscape";
 
 function preloadGame(game: Game) {
   void loadScene(game.art === "bhoot").catch(() => {});
@@ -373,7 +372,7 @@ export function Cards({ list }: { list: readonly Game[] }) {
         </button>
       </article>
       <article className="card">
-        <Link href="/games/kart-smash" onClick={goLandscapeFromTap}>
+        <Link href="/games/kart-smash">
           <div className="thumb">
             <img className="kart-thumb-img" src="/art/kart-smash.webp?v=4" srcSet="/art/sizes/384-kart-smash.webp?v=4 384w, /art/sizes/768-kart-smash.webp?v=4 768w, /art/kart-smash.webp?v=4 1672w" sizes="(max-width:760px) 50vw, 400px" alt="Kart Smash Ridge" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center" }} />
             <span className="badge3d badge-new">NEW</span>

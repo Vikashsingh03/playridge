@@ -390,11 +390,8 @@ export function buildProjectile(kind: ProjectileKind): BuiltProjectile {
 }
 
 /* ============================ shockwave blast ============================ */
-/* Ground rings + dome for the dhol firing moment. update(0..1) expands to
-   EXACTLY 260 units outer radius = damage radius = preview ring (90).
-   Ring torus centre 50 + tube 7 = 57 outer, isliye scale max 260/57;
-   dome r52 -> x5, disc r50 -> x5.2, teeno 260 par rukte hain. Caller
-   group scale 1 rakhe (pehle 0.8 tha, ring 212 par ruk jata tha). */
+/* Ground rings + dome for the dhol firing moment. update(0..1) expands
+   ~40 -> 260 units (matches the 24m close-range label) and fades out. */
 export function buildShockwaveBlast(color = WEAPON_VISUALS.dhol.color): BuiltShockwave {
   const group = new THREE.Group(); group.name = "shockwave-blast";
   const rings: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; lag: number }[] = [];
@@ -420,14 +417,14 @@ export function buildShockwaveBlast(color = WEAPON_VISUALS.dhol.color): BuiltSho
     group.visible = t < 1;
     for (const r of rings) {
       const u = Math.max(0, Math.min(1, (t - r.lag) / (1 - r.lag)));
-      const s = 0.7 + u * (260 / 57 - 0.7);
+      const s = 0.7 + u * 4.6;
       r.mesh.scale.set(s, s, 1 - u * 0.55);
       r.mat.opacity = (1 - r.lag * 0.7) * (1 - u * 0.75) * (u > 0 ? 1 : 0);
     }
-    const ds = 0.7 + t * 4.3;
+    const ds = 0.7 + t * 4.2;
     dome.scale.set(ds, ds * (1 - t * 0.45), ds);
     domeMat.opacity = 0.16 * (1 - t);
-    disc.scale.setScalar(0.7 + t * 4.5);
+    disc.scale.setScalar(0.7 + t * 4.6);
     discMat.opacity = 0.22 * (1 - t);
   };
   update(0);
@@ -438,8 +435,7 @@ export function buildShockwaveBlast(color = WEAPON_VISUALS.dhol.color): BuiltSho
 const CHROME = () => gloss("#C9D4E2", 0.16, 0.85);
 const DARK = () => gloss("#232B38", 0.34, 0.55);
 
-/* ammo pip row: HAMESHA 5 dot (68) — har dot = max ammo ka 20%, HUD ke
-   5-dot indicator jaisa hi matlab. setAmmo lights the first n. */
+/* ammo pip row: small glowing spheres, setAmmo lights the first n */
 function ammoPips(parent: THREE.Object3D, meta: WeaponVisualMeta,
                   pos: V3, count: number, rotY = 0): (n: number) => void {
   const pips: THREE.Mesh[] = [];
@@ -494,7 +490,7 @@ function mountRocket(meta: WeaponVisualMeta): BuiltWeaponMount {
   }
   /* cross beam behind the seat tying the pods together */
   strut(recoil, [-42, 52, -34], [42, 52, -34], 3.2, DARK());
-  const setAmmo = ammoPips(group, meta, [0, 60, -38], 5);
+  const setAmmo = ammoPips(group, meta, [0, 60, -38], 6);
   const muzzle = new THREE.Object3D(); muzzle.position.set(42, 52, 42); recoil.add(muzzle);
   return { group, kind: "rocket", meta, muzzle, recoil, spinners: [], glowMats, eye, membrane: null, setAmmo };
 }
@@ -520,7 +516,7 @@ function mountMine(meta: WeaponVisualMeta): BuiltWeaponMount {
   }
   /* the bomb itself, fuse up, eye facing rear traffic */
   const { group: bomb, eye } = buildBomb(meta, 28);
-  bomb.position.set(0, 76, -66); bomb.scale.setScalar(0.72); bomb.rotation.y = Math.PI; recoil.add(bomb);
+  bomb.position.set(0, 92, -72); bomb.scale.setScalar(1.12); bomb.rotation.y = Math.PI; recoil.add(bomb);
   glowMats.push(eye.material as THREE.MeshBasicMaterial);
   /* spare mini-bombs in side racks */
   for (const sd of [-1, 1]) {
@@ -533,7 +529,7 @@ function mountMine(meta: WeaponVisualMeta): BuiltWeaponMount {
     strut(group, [sd * 42, 28, -14], [sd * 36, 22, -6], 3, CHROME());
   }
   addEmblem(group, meta, [0, 52, -96], 34, [0, Math.PI, 0]);
-  const setAmmo = ammoPips(group, meta, [0, 34, -92], 5, Math.PI);
+  const setAmmo = ammoPips(group, meta, [0, 34, -92], 4, Math.PI);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 126, -72); recoil.add(muzzle);
   return { group, kind: "mine", meta, muzzle, recoil, spinners: [], glowMats, eye, membrane: null, setAmmo };
 }
@@ -592,7 +588,7 @@ function mountMg(meta: WeaponVisualMeta): BuiltWeaponMount {
     put(recoil, sph(3.4), gloss("#FFC400", 0.25, 0.45),
       [Math.cos(a) * 46, 44 + Math.sin(a) * 28.5, 6]);
   }
-  const setAmmo = ammoPips(group, meta, [0, 80, 6], 5);
+  const setAmmo = ammoPips(group, meta, [0, 80, 6], 6);
   const muzzle = new THREE.Object3D(); muzzle.position.set(40, 40, 86); recoil.add(muzzle);
   return { group, kind: "mg", meta, muzzle, recoil, spinners, glowMats, eye: null, membrane: null, setAmmo };
 }
@@ -649,7 +645,7 @@ function mountDhol(meta: WeaponVisualMeta): BuiltWeaponMount {
     strut(group, [sd * 42, 34, -6], [sd * 34, 24, -2], 3.6, CHROME());
     put(group, sph(6), paintM, [sd * 38, 28, -18]);
   }
-  const setAmmo = ammoPips(group, meta, [0, 40, -52], 5);
+  const setAmmo = ammoPips(group, meta, [0, 40, -52], 4);
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 128, -60); recoil.add(muzzle);
   return { group, kind: "dhol", meta, muzzle, recoil, spinners: [], glowMats,
     eye: null, membrane, setAmmo };

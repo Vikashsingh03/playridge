@@ -17,7 +17,7 @@
    - buildRoadStrip(): 3 meshes (asphalt + 2 kerbs). buildWallRun(): 2.
    Everything is mergeStatic-friendly: shared materials, plain geometries.
 
-   SCALE: world units match page.tsx (WORLD=3200, deck y=150, tunnel y=-135,
+   SCALE: world units match page.tsx (WORLD=2720, deck y=150, tunnel y=-135,
    kart ~170 long x ~120 wide, gift pickup radius 82). */
 
 import * as THREE from "three";
@@ -50,16 +50,16 @@ export const GIFT_HOLDER_Y = 76; // was 42 (holder.position.y = GIFT_HOLDER_Y + 
  *  and the spawn/reset camPos distance 620/560 -> 430. Keep the existing
  *  occlusion pull-in and arena clamp untouched. */
 export const CAMERA_CLOSE = {
-  dist: 392, height: 188, lookAhead: 112, lookY: 40, fov: 56,
-  tunnelDist: 302, tunnelHeight: 142, countDist: 448, countHeight: 214,
-  narrowScale: 1.12, midScale: 1.05, spawnDist: 430,
+  dist: 300, height: 155, lookAhead: 88, lookY: 42, fov: 53,
+  tunnelDist: 270, tunnelHeight: 118, countDist: 300, countHeight: 150,
+  narrowScale: 1.1, midScale: 1.04, spawnDist: 288 /* spawn camera close: chase dist 300 se paas, unchaai page me 172 */,
 } as const;
 
 /** Clean pedals: kills the weird dot grid (the <i> dots), replaces it with a
- *  solid translucent pad, 3 grip grooves and a plain BRAKE / GAS label.
+ *  solid translucent pad and 3 grip grooves. The BRAKE / GAS label is the
+ *  JSX <b> ONLY — no CSS ::after label here, warna label do baar dikhta hai.
  *  Integrator: append as the LAST pedal block in the page <style> so it wins
- *  over the v14..v38 dot overrides. No JSX change needed (labels are CSS
- *  ::after; the buttons already carry aria-labels). Desktop hide rule and
+ *  over the v14..v38 dot overrides. Desktop hide rule and
  *  --ks-ctl scaling stay as they are. */
 export const PEDAL_CLEAN_CSS = `
 .ks-pedal{overflow:hidden;border-radius:20px;clip-path:none;
@@ -70,11 +70,8 @@ export const PEDAL_CLEAN_CSS = `
 .ks-pedal::before{content:"";position:absolute;left:16%;right:16%;top:26%;height:34%;
   background:repeating-linear-gradient(180deg,rgba(255,255,255,.85) 0 5px,transparent 5px 16px);
   border-radius:6px;opacity:.8}                   /* 3 grip grooves */
-.ks-pedal::after{position:absolute;left:0;right:0;bottom:9%;text-align:center;
-  font:900 clamp(11px,2.2vh,17px)/1 system-ui,sans-serif;letter-spacing:.14em;color:#fff;
-  text-shadow:0 2px 4px rgba(10,30,80,.55)}
-.ks-pedal-l{background:rgba(225,29,72,.42)}.ks-pedal-l::after{content:"BRAKE"}
-.ks-pedal-r{background:rgba(22,163,74,.45)}.ks-pedal-r::after{content:"GAS"}
+.ks-pedal-l{background:rgba(225,29,72,.42)}
+.ks-pedal-r{background:rgba(22,163,74,.45)}
 .ks-pedal:active{filter:brightness(1.25)}
 .ks-pedal-l:active{background:rgba(225,29,72,.68)}
 .ks-pedal-r:active{background:rgba(22,163,74,.70)}
@@ -144,19 +141,19 @@ function patches(g: CanvasRenderingContext2D, s: number, r: () => number, n: num
 export function asphaltTexture(opts: TextureOpts & { tint?: string } = {}): THREE.CanvasTexture {
   const s = opts.size ?? 1024, r = rng(opts.seed ?? 7101);
   return canvasTexture(s, (g) => {
-    g.fillStyle = opts.tint ?? "#343945"; g.fillRect(0, 0, s, s);
+    g.fillStyle = opts.tint ?? "#232833" /* road dark */; g.fillRect(0, 0, s, s);
     patches(g, s, r, 26, ["rgba(255,255,255,.05)", "rgba(0,0,0,.14)", "rgba(90,105,135,.12)"], s * 0.08, s * 0.24);
     /* tyre-polish bands where wheels actually run */
     for (const cx of [0.30, 0.70]) {
       g.fillStyle = "rgba(8,10,16,.34)";
       g.beginPath();
       for (let y = 0; y <= s; y += s / 16) {
-        const wob = Math.sin(y / s * 9 + cx * 20) * s * 0.012;
+        const wob = Math.sin(y / s * Math.PI * 4 + cx * 20) * s * 0.012; /* 9 rad par tile seam par band jump karta tha */
         const x = (cx - 0.085) * s + wob;
         if (y === 0) g.moveTo(x, y); else g.lineTo(x, y);
       }
       for (let y = s; y >= 0; y -= s / 16) {
-        const wob = Math.sin(y / s * 9 + cx * 20) * s * 0.012;
+        const wob = Math.sin(y / s * Math.PI * 4 + cx * 20) * s * 0.012; /* 9 rad par tile seam par band jump karta tha */
         g.lineTo((cx + 0.085) * s + wob, y);
       }
       g.closePath(); g.fill();
@@ -172,14 +169,18 @@ export function asphaltTexture(opts: TextureOpts & { tint?: string } = {}): THRE
     speckle(g, s, r, 2600, ["#4a5163", "#22262f", "#5b6376", "#191d26"], 1, 3.2, 0.8);
     /* tar seams + cracks */
     g.strokeStyle = "rgba(12,14,20,.55)"; g.lineWidth = Math.max(2, s * 0.004);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i++) { /* wrapped: crack tile edge par kat-ta nahi */
       let x = r() * s, y = r() * s;
-      g.beginPath(); g.moveTo(x, y);
-      for (let k = 0; k < 6; k++) { x += (r() - 0.5) * s * 0.16; y += r() * s * 0.1; g.lineTo(x, y); }
-      g.stroke();
+      const pts: [number, number][] = [[x, y]];
+      for (let k = 0; k < 6; k++) { x += (r() - 0.5) * s * 0.16; y += r() * s * 0.1; pts.push([x, y]); }
+      wrapped(g, s, 0, 0, (ox, oy) => {
+        g.beginPath(); g.moveTo(pts[0][0] + ox, pts[0][1] + oy);
+        for (const [px, py] of pts.slice(1)) g.lineTo(px + ox, py + oy);
+        g.stroke();
+      });
     }
     /* edge lines (worn white) */
-    for (const ex of [0.045, 0.955]) {
+    for (const ex of [0.085, 0.915]) { /* kerb (14 chauda, road edge ke andar) ke just andar line dikhe */
       g.fillStyle = "rgba(245,248,255,.92)";
       g.fillRect(ex * s - s * 0.011, 0, s * 0.022, s);
       speckle(g, s, r, 60, ["rgba(52,57,69,.8)"], 1, 4);
@@ -192,29 +193,31 @@ export function asphaltTexture(opts: TextureOpts & { tint?: string } = {}): THRE
   }, opts.repeat ?? [1, 1]);
 }
 
-/** Snow ground: blue-shadow drifts, ice patches, sparkle, faint scuffs. */
+/** Snow ground: ice-blue tint (pure white blew out + white kart ghul jata
+ *  tha), blue-shadow drifts, ice patches, sparkle, dark scuffs. */
 export function snowTexture(opts: TextureOpts = {}): THREE.CanvasTexture {
   const s = opts.size ?? 1024, r = rng(opts.seed ?? 1207);
   return canvasTexture(s, (g) => {
-    g.fillStyle = "#DCEBF8"; g.fillRect(0, 0, s, s);
-    patches(g, s, r, 34, ["rgba(255,255,255,.75)", "rgba(150,190,230,.4)", "rgba(110,160,215,.3)"], s * 0.07, s * 0.26);
+    g.fillStyle = "#D9EAF8"; g.fillRect(0, 0, s, s);
+    patches(g, s, r, 44, ["rgba(244,250,255,.75)", "rgba(205,228,248,.8)", "rgba(140,190,235,.42)"], s * 0.07, s * 0.26);
     /* ice sheets: glossy pale-blue with crack lines */
     for (let i = 0; i < 7; i++) {
-      const x = r() * s, y = r() * s, rad = s * (0.06 + r() * 0.09);
-      wrapped(g, s, x, y, (px, py) => {
-        g.fillStyle = "rgba(165,215,250,.55)";
-        g.beginPath(); g.ellipse(px, py, rad, rad * 0.62, r() * 3, 0, 7); g.fill();
+      const x = r() * s, y = r() * s, rad = s * (0.06 + r() * 0.09), rot = r() * 3;
+      const cracks = Array.from({ length: 4 }, () =>
+        [(r() - 0.5) * rad * 1.7, (r() - 0.5) * rad] as const);
+      wrapped(g, s, x, y, (px, py) => { /* r() andar tha: 9 copies alag -> seam par ice sheet kat-ti thi */
+        g.fillStyle = "rgba(125,195,245,.6)";
+        g.beginPath(); g.ellipse(px, py, rad, rad * 0.62, rot, 0, 7); g.fill();
         g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 2;
-        for (let k = 0; k < 4; k++) {
-          g.beginPath(); g.moveTo(px, py);
-          g.lineTo(px + (r() - 0.5) * rad * 1.7, py + (r() - 0.5) * rad); g.stroke();
+        for (const [dx, dy] of cracks) {
+          g.beginPath(); g.moveTo(px, py); g.lineTo(px + dx, py + dy); g.stroke();
         }
       });
     }
-    g.strokeStyle = "rgba(95,130,175,.35)"; g.lineCap = "round"; g.lineWidth = s * 0.016;
+    g.strokeStyle = "rgba(70,110,160,.5)"; g.lineCap = "round"; g.lineWidth = s * 0.02;
     for (const [cx, cy, rad, a0, a1] of [[0.3, 0.35, 0.22, 0.2, 2.3], [0.72, 0.7, 0.26, 3.4, 5.6]] as const)
       for (const off of [-0.018, 0.018]) { g.beginPath(); g.arc(cx * s, cy * s, (rad + off) * s, a0, a1); g.stroke(); }
-    speckle(g, s, r, 900, ["#ffffff", "#bcd8f2"], 1, 2.6, 0.9);
+    speckle(g, s, r, 900, ["#ffffff", "#eaf4ff", "#b9d9f5"], 1, 3, 0.85);
   }, opts.repeat ?? [6, 6]);
 }
 
@@ -222,8 +225,8 @@ export function snowTexture(opts: TextureOpts = {}): THREE.CanvasTexture {
 export function sandTexture(opts: TextureOpts = {}): THREE.CanvasTexture {
   const s = opts.size ?? 1024, r = rng(opts.seed ?? 3301);
   return canvasTexture(s, (g) => {
-    g.fillStyle = "#E4A95E"; g.fillRect(0, 0, s, s);
-    patches(g, s, r, 30, ["rgba(255,226,170,.5)", "rgba(190,116,44,.38)", "rgba(160,90,30,.3)"], s * 0.08, s * 0.28);
+    g.fillStyle = "#DE9E52"; g.fillRect(0, 0, s, s);
+    patches(g, s, r, 30, ["rgba(255,222,160,.45)", "rgba(185,108,38,.42)", "rgba(150,82,26,.34)"], s * 0.08, s * 0.28);
     g.lineCap = "round";
     for (let i = 0; i < 22; i++) {
       const x = r() * s, y = r() * s, rad = s * (0.08 + r() * 0.14);
@@ -241,32 +244,34 @@ export function sandTexture(opts: TextureOpts = {}): THREE.CanvasTexture {
   }, opts.repeat ?? [6, 6]);
 }
 
-/** Candy ground: soft pink/mint diamonds, glossy blobs, sprinkles. */
+/** Candy ground: halka pink-cream + mint diamonds, PASTEL kam sprinkles
+ *  (saturated confetti par kart padhna mushkil tha). */
 export function candyGroundTexture(opts: TextureOpts = {}): THREE.CanvasTexture {
   const s = opts.size ?? 1024, r = rng(opts.seed ?? 5511);
   return canvasTexture(s, (g) => {
-    g.fillStyle = "#F6C3DA"; g.fillRect(0, 0, s, s);
+    g.fillStyle = "#FBE7F0"; g.fillRect(0, 0, s, s);
     const cell = s / 4;
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
       if ((i + j) % 2) continue;
-      g.fillStyle = "rgba(167,243,208,.5)";
+      g.fillStyle = "rgba(167,243,208,.2)";
       g.beginPath();
       const cx = (i + 0.5) * cell, cy = (j + 0.5) * cell;
       g.moveTo(cx, cy - cell / 2); g.lineTo(cx + cell / 2, cy);
       g.lineTo(cx, cy + cell / 2); g.lineTo(cx - cell / 2, cy);
       g.closePath(); g.fill();
     }
-    patches(g, s, r, 22, ["rgba(255,255,255,.45)", "rgba(236,72,153,.22)"], s * 0.06, s * 0.2);
-    const cols = ["#EC4899", "#A3E635", "#38BDF8", "#FACC15", "#A855F7", "#ffffff"];
-    for (let i = 0; i < 320; i++) {
+    patches(g, s, r, 22, ["rgba(255,255,255,.5)", "rgba(244,167,195,.18)"], s * 0.06, s * 0.2);
+    const cols = ["rgba(242,127,168,.55)", "rgba(253,230,138,.6)", "rgba(147,197,253,.55)",
+      "rgba(196,181,253,.55)", "rgba(167,243,208,.6)", "rgba(255,255,255,.7)"];
+    for (let i = 0; i < 130; i++) {
       const x = r() * s, y = r() * s, rot = r() * 3.2;
       g.fillStyle = cols[(r() * cols.length) | 0];
       wrapped(g, s, x, y, (px, py) => {
         g.save(); g.translate(px, py); g.rotate(rot);
-        g.fillRect(-s * 0.013, -s * 0.0035, s * 0.026, s * 0.007); g.restore();
+        g.fillRect(-s * 0.01, -s * 0.0028, s * 0.02, s * 0.0056); g.restore();
       });
     }
-    speckle(g, s, r, 500, ["#ffffff", "#f9a8d4"], 1, 3, 0.7);
+    speckle(g, s, r, 300, ["#ffffff", "#f6c9dc"], 1, 3, 0.6);
   }, opts.repeat ?? [6, 6]);
 }
 
@@ -277,26 +282,34 @@ export function groundTexture(theme: MapThemeId, opts: TextureOpts = {}): THREE.
 
 /** Red/white kerb blocks. Repeat along the run: repeat [1, length/104]
  *  gives ~52-unit blocks on a kerb box (buildRoadStrip does this). */
-export function kerbTexture(opts: TextureOpts = {}): THREE.CanvasTexture {
+export function kerbTexture(opts: TextureOpts & { vertical?: boolean } = {}): THREE.CanvasTexture {
   const s = opts.size ?? 256, r = rng(opts.seed ?? 909);
   return canvasTexture(s, (g) => {
+    /* vertical: bands U ke saath badalte hain (box SIDE face, U = run ki
+       lambai). Bina iske side par repeat.y height mein pinstripe moire
+       banata tha aur perimeter kerb ke top par laal/safed lambai-wali
+       patti aati thi, alternating blocks nahi. */
     for (let i = 0; i < 2; i++) {
-      const y = i * s / 2;
-      g.fillStyle = i ? "#F4F6FA" : "#E8322A"; g.fillRect(0, y, s, s / 2);
-      const grad = g.createLinearGradient(0, y, s, y);
+      const o = i * s / 2;
+      g.fillStyle = i ? "#F4F6FA" : "#E8322A";
+      if (opts.vertical) g.fillRect(o, 0, s / 2, s); else g.fillRect(0, o, s, s / 2);
+      const grad = opts.vertical ? g.createLinearGradient(0, s, 0, 0)
+        : g.createLinearGradient(0, o, s, o);
       grad.addColorStop(0, "rgba(0,0,0,.22)"); grad.addColorStop(0.18, "rgba(255,255,255,.20)");
       grad.addColorStop(0.55, "rgba(255,255,255,0)"); grad.addColorStop(1, "rgba(0,0,0,.28)");
-      g.fillStyle = grad; g.fillRect(0, y, s, s / 2);
-      g.fillStyle = "rgba(20,24,40,.55)"; g.fillRect(0, y + s / 2 - 5, s, 5);
+      g.fillStyle = grad;
+      if (opts.vertical) g.fillRect(o, 0, s / 2, s); else g.fillRect(0, o, s, s / 2);
+      g.fillStyle = "rgba(20,24,40,.55)";
+      if (opts.vertical) g.fillRect(o + s / 2 - 5, 0, 5, s); else g.fillRect(0, o + s / 2 - 5, s, 5);
     }
     speckle(g, s, r, 260, ["rgba(30,34,48,.35)", "rgba(255,255,255,.5)"], 1, 3, 0.7);
   }, opts.repeat ?? [1, 8]);
 }
 
 const WALL_PAL: Record<MapThemeId, { base: string; dark: string; stripe: string; chev: string }> = {
-  snow:   { base: "#5B21B6", dark: "#3B1470", stripe: "#38BDF8", chev: "#FFC400" },
-  desert: { base: "#92400E", dark: "#5F2A08", stripe: "#0EA5E9", chev: "#FDE68A" },
-  candy:  { base: "#9D174D", dark: "#641033", stripe: "#A3E635", chev: "#ffffff" },
+  snow:   { base: "#2F6DB3", dark: "#1D4E82", stripe: "#EAF6FF", chev: "#FFC400" },
+  desert: { base: "#92400E", dark: "#5F2A08", stripe: "#FDE68A", chev: "#FDE68A" },
+  candy:  { base: "#F2D0E0", dark: "#C98AA8", stripe: "#FFF7FA", chev: "#D6336C" }, /* halka chev skirt mein ghul jata tha */
 };
 
 /** Arena/block wall panels: riveted plates, top stripe, chevron skirt,
@@ -434,12 +447,61 @@ export const groundMaterial = (theme: MapThemeId, repeat: [number, number] = [6,
 export const asphaltMaterial = (repeat: [number, number] = [1, 5], tint?: string) =>
   cached(`asphalt|${repeat}|${tint ?? ""}`, () => new THREE.MeshStandardMaterial({
     map: asphaltTexture({ repeat, tint }), roughness: 0.92, metalness: 0.0 }));
-export const kerbMaterial = (repeat: [number, number] = [1, 8]) =>
-  cached(`kerb|${repeat}`, () => new THREE.MeshStandardMaterial({
-    map: kerbTexture({ repeat }), roughness: 0.6, metalness: 0.02 }));
+export const kerbMaterial = (repeat: [number, number] = [1, 8], vertical = false) =>
+  cached(`kerb|${repeat}|${vertical ? "v" : "h"}`, () => new THREE.MeshStandardMaterial({
+    map: kerbTexture({ repeat, vertical }), roughness: 0.6, metalness: 0.02 }));
+/** Kerb box ke per-face materials: top par bands lambai ke saath (V),
+ *  side par bhi lambai ke saath (U, vertical texture), end plain laal.
+ *  Ek hi material har face par side/top dono mein se ek ko hamesha
+ *  galat orientation deta tha. alongX = run box ke X axis par hai. */
+function kerbBoxMaterials(length: number, alongX: boolean): THREE.Material[] {
+  const n = Math.max(1, Math.round(length / 104));
+  const side = kerbMaterial([n, 1], true);
+  const top = alongX ? side : kerbMaterial([1, n]);
+  const end = cached("kerb-end", () => new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#D92B23"), roughness: 0.6, metalness: 0.02 }));
+  const bottom = cached("kerb-bottom", () => new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#3A3F4A"), roughness: 0.8 }));
+  return alongX ? [end, end, top, bottom, side, side]
+                : [side, side, top, bottom, end, end];
+}
 export const wallPanelMaterial = (theme: MapThemeId = "snow", repeat: [number, number] = [8, 1]) =>
   cached(`wall|${theme}|${repeat}`, () => new THREE.MeshStandardMaterial({
     map: wallPanelTexture(theme, { repeat }), roughness: 0.62, metalness: 0.08 }));
+/** Box ke 6 face ke liye alag repeat: ek hi material par end-face (56/26
+ *  chaudi) par length wala repeat (8-15x) khinch kar flat magenta/pink
+ *  smear ban jata tha. End = depth ke hisaab se, front = width se, top
+ *  plain cap rang. BoxGeometry face order: +x,-x,+y,-y,+z,-z. */
+const panelRepeat = (len: number) => Math.max(0.125, Math.round(len / 180 * 8) / 8);
+export function wallBoxMaterials(theme: MapThemeId, w: number, d: number): THREE.Material[] {
+  /* fractional repeat: 26 chaudi end-face par poora panel sikud kar
+     stripe-smear banta tha; ab panel ~180u scale par crop hota hai */
+  const end = wallPanelMaterial(theme, [panelRepeat(d), 1]);
+  const front = wallPanelMaterial(theme, [panelRepeat(w), 1]);
+  const cap = cached(`wall-cap|${theme}`, () => new THREE.MeshStandardMaterial({
+    color: new THREE.Color(WALL_PAL[theme].dark), roughness: 0.7, metalness: 0.04 }));
+  return [end, end, cap, cap, front, front];
+}
+/** Tunnel deewar (l2 walls + tramp side walls) ke per-face repeat materials
+ *  (bug67): pehle ek hi [8,1] repeat har face par tha — 1921 lambi deewar par
+ *  panel 240u khincha, 170 wali par 21u sikuda, aur 26 chaudi end-face par
+ *  8 repeat ka smear. Ab wallBoxMaterials jaisa hisaab: har face ka repeat
+ *  uski lambai/180 (panel ~180u har jagah), end-face 1, top plain cap.
+ *  Fark sirf itna: ye transparent hain (andar hone par fade) — caller ko
+ *  saare returned materials apni fade list mein rakhne hain, warna kuch
+ *  face fade nahi honge. Repeat cache-shared hai, isliye ek map par
+ *  buckets gin-chune hi badhte hain. */
+export function tunnelWallBoxMaterials(theme: MapThemeId, w: number, d: number): THREE.MeshStandardMaterial[] {
+  const mk = (len: number) => {
+    const r = panelRepeat(len);
+    return cached(`tunwall|${theme}|${r}`, () => new THREE.MeshStandardMaterial({
+      map: wallPanelTexture(theme, { repeat: [r, 1] }), roughness: 0.8, transparent: true, opacity: 0.98 }));
+  };
+  const end = mk(d), front = mk(w);
+  const cap = cached(`tunwall-cap|${theme}`, () => new THREE.MeshStandardMaterial({
+    color: new THREE.Color(WALL_PAL[theme].dark), roughness: 0.8, transparent: true, opacity: 0.98 }));
+  return [end, end, cap, cap, front, front];
+}
 
 /* ------------------------------------------------- merged-parts plumbing */
 
@@ -471,12 +533,12 @@ class Parts {
     g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
     this.geos.push(g);
   }
-  build(material: THREE.Material, shadow = true): THREE.Mesh | null {
+  build(material: THREE.Material, cast = true, receive = cast): THREE.Mesh | null {
     if (!this.geos.length) return null;
     const merged = this.geos.length === 1 ? this.geos[0] : mergeGeometries(this.geos, false);
     if (!merged) return null;
     const mesh = new THREE.Mesh(merged, material);
-    mesh.castShadow = shadow; mesh.receiveShadow = shadow;
+    mesh.castShadow = cast; mesh.receiveShadow = receive;
     return mesh;
   }
 }
@@ -487,9 +549,9 @@ const glowMat = () => cached("prop-glow", () => new THREE.MeshBasicMaterial({ ve
 
 type Kit = { solid: Parts; glow: Parts; panels: THREE.Mesh[] };
 const newKit = (): Kit => ({ solid: new Parts(), glow: new Parts(), panels: [] });
-function kitGroup(kit: Kit): THREE.Group {
+function kitGroup(kit: Kit, cast = true): THREE.Group {
   const g = new THREE.Group();
-  const s = kit.solid.build(solidMat()); if (s) g.add(s);
+  const s = kit.solid.build(solidMat(), cast, true); if (s) g.add(s);
   const gl = kit.glow.build(glowMat(), false); if (gl) g.add(gl);
   for (const p of kit.panels) g.add(p);
   return g;
@@ -500,6 +562,7 @@ const GEO = {
   box: new THREE.BoxGeometry(1, 1, 1),
   cyl: new THREE.CylinderGeometry(0.5, 0.5, 1, 12),
   cylTaper: new THREE.CylinderGeometry(0.32, 0.5, 1, 12),
+  cylFlare: new THREE.CylinderGeometry(0.5, 0.34, 1, 12), /* upar chauda (cupcake wrapper) */
   cone: new THREE.ConeGeometry(0.5, 1, 14),
   sph: new THREE.SphereGeometry(0.5, 16, 12),
   torus: new THREE.TorusGeometry(0.5, 0.17, 10, 22),
@@ -513,7 +576,7 @@ const GEO = {
     return g;
   })(),
 };
-const BUNTING = ["#FF3355", "#FFC400", "#37C978", "#4D96FF", "#FF4D8D", "#FF7A1A"];
+const BUNTING = ["#F0566E", "#F5C542", "#4FBF7F", "#6AA8E8", "#F27FA8", "#F58A4C"]; /* pastel-leaning: neon confetti kart ko kha jata tha */
 
 /* ------------------------------------------------------------ prop parts */
 /* Local space: base centre at origin, +Z is "facing the arena". Heights are
@@ -533,24 +596,29 @@ function addTree(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: numb
     p.add(base, GEO.sph, "#FF4D8D", 0, 226, 0, 0, 0, 0, 30, 22, 30);
     return;
   }
-  if (theme === "desert") { /* palm */
-    p.add(base, GEO.cylTaper, "#A96A2C", 0, 110, 0, 0, 0, 0.14, 44, 220, 44);
+  if (theme === "desert") { /* palm: rz negative = top +x, crown (+24) ki taraf lean.
+     Positive rz top ko -x le jata tha, crown trunk se alag float karta tha. */
+    p.add(base, GEO.cylTaper, "#A96A2C", 0, 110, 0, 0, 0, -0.14, 44, 220, 44);
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2;
       p.add(base, GEO.cone, i % 2 ? "#2E9E5B" : "#37C978",
-        Math.cos(a) * 78 + 30, 238, Math.sin(a) * 78, Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15, 46, 190, 14);
+        Math.cos(a) * 52 + 24, 228, Math.sin(a) * 52, Math.sin(a) * 1.05, 0, -Math.cos(a) * 1.05, 32, 126, 12); /* palm patte chhote: camera block nahi */
     }
     p.add(base, GEO.sph, "#7C4A1E", 30, 218, 0, 0, 0, 0, 42, 36, 42);
     return;
   }
   if (theme === "candy") { /* lollipop tree */
-    for (let i = 0; i < 5; i++)
-      p.add(base, GEO.cyl, i % 2 ? "#FF4D8D" : "#ffffff", 0, 26 + i * 44, 0, 0, 0, 0, 40, 46, 40);
+    for (let i = 0; i < 5; i++) /* pehla segment bottom y=0 (26 par 3 float tha) */
+      p.add(base, GEO.cyl, i % 2 ? "#FF4D8D" : "#ffffff", 0, 23 + i * 44, 0, 0, 0, 0, 40, 46, 40);
     const topCol = variant % 2 ? "#A855F7" : "#EC4899";
     p.add(base, GEO.sph, topCol, 0, 300, 0, 0, 0, 0, 230, 230, 92);
     p.add(base, GEO.torus, "#ffffff", 0, 300, 40, 0, 0, 0, 150, 150, 60);
     p.add(base, GEO.torus, topCol, 0, 300, 46, 0, 0, 0, 84, 84, 60);
     p.add(base, GEO.sph, "#ffffff", 0, 300, 50, 0, 0, 0, 44, 44, 30);
+    /* peeche se bhi swirl: block-top tree har taraf se dikhta hai */
+    p.add(base, GEO.torus, "#ffffff", 0, 300, -40, 0, 0, 0, 150, 150, 60);
+    p.add(base, GEO.torus, topCol, 0, 300, -46, 0, 0, 0, 84, 84, 60);
+    p.add(base, GEO.sph, "#ffffff", 0, 300, -50, 0, 0, 0, 44, 44, 30);
     return;
   }
   if (theme === "snow" && variant % 3 === 1) { /* round snowball canopy tree */
@@ -559,7 +627,7 @@ function addTree(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: numb
     p.add(base, GEO.sph, "#ffffff", -28, 292, 18, 0, 0, 0, 150, 72, 150);
     p.add(base, GEO.sph, "#27AE74", 72, 185, 42, 0, 0, 0, 118, 104, 118);
     for (let i = 0; i < 6; i++) { const a = i * 2.1;
-      p.add(base, GEO.sph, BUNTING[i % BUNTING.length], Math.cos(a) * 96, 205 + (i % 3) * 34, Math.sin(a) * 96, 0, 0, 0, 16, 16, 16); }
+      p.add(base, GEO.sph, BUNTING[i % BUNTING.length], Math.cos(a) * 110, 205 + (i % 3) * 34, Math.sin(a) * 110, 0, 0, 0, 16, 16, 16); } /* 96 par canopy (r~112) ke andar buried the */
     return;
   }
   /* snow pine (also the generic tree) */
@@ -569,8 +637,9 @@ function addTree(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: numb
     p.add(base, GEO.cone, i % 2 ? "#147A52" : "#0E6B45", 0, y, 0, 0, i * 0.5, 0, w, h, w);
     p.add(base, GEO.cone, "#ffffff", 0, y + h * 0.3, 0, 0, i * 0.5, 0, w * 0.52, h * 0.42, w * 0.52);
   });
-  for (let i = 0; i < 8; i++) { /* baubles */
-    const a = i * 2.4, y = 110 + (i % 4) * 52, rad = 96 - (i % 4) * 17;
+  for (let i = 0; i < 8; i++) { /* baubles: rad = us height par cone surface -4
+       (purana 96/79/62/45: aadhe float, aadhe cone ke andar buried) */
+    const a = i * 2.4, y = 110 + (i % 4) * 52, rad = [75, 87, 51, 52][i % 4];
     p.add(base, GEO.sph, BUNTING[i % BUNTING.length],
       Math.cos(a) * rad, y, Math.sin(a) * rad, 0, 0, 0, 17, 17, 17);
   }
@@ -582,7 +651,7 @@ function addLamp(kit: Kit, base: THREE.Matrix4, accent: string) {
   p.add(base, GEO.cyl, "#26314E", 0, 16, 0, 0, 0, 0, 64, 32, 64);
   p.add(base, GEO.cyl, "#33415F", 0, 165, 0, 0, 0, 0, 26, 300, 26);
   p.add(base, GEO.cyl, accent, 0, 250, 0, 0, 0, 0, 34, 18, 34);
-  p.add(base, GEO.box, "#33415F", 0, 322, 44, 0.32, 0, 0, 20, 16, 108);
+  p.add(base, GEO.box, "#33415F", 0, 322, 44, -0.32, 0, 0, 20, 16, 108); /* rx+ par arm head ke 14 neeche float karta tha */
   p.add(base, GEO.box, "#1B2440", 0, 330, 92, 0, 0, 0, 52, 22, 74);
   kit.glow.add(base, GEO.box, "#FFE9A8", 0, 317, 92, 0, 0, 0, 42, 8, 62);
   kit.glow.add(base, GEO.sph, "#FFF6D8", 0, 308, 92, 0, 0, 0, 46, 30, 46);
@@ -597,13 +666,16 @@ function addBanner(kit: Kit, xf: Xf, text: string, accent: string) {
   }
   /* bunting string under the panel */
   for (let i = 0; i < 11; i++) {
-    const t = i / 10, x = -270 + t * 540, y = 148 - Math.sin(t * Math.PI) * 34;
+    const t = i / 10, x = -270 + t * 540, y = 156 - Math.sin(t * Math.PI) * 34; /* panel bottom 157: 148 par string hawa mein thi */
     p.add(base, GEO.tri, BUNTING[i % BUNTING.length], x, y, 6, 0, 0, (t - 0.5) * 0.35, 46, 52, 1);
   }
-  const panel = new THREE.Mesh(
-    new THREE.BoxGeometry(600, 150, 14),
-    cached(`banner|${text}|${accent}`, () => new THREE.MeshStandardMaterial({
-      map: bannerTexture(text, accent), roughness: 0.5, metalness: 0.05 })));
+  const front = cached(`banner|${text}|${accent}`, () => new THREE.MeshStandardMaterial({
+      map: bannerTexture(text, accent), roughness: 0.5, metalness: 0.05 }));
+  /* BoxGeometry ke -z face ka UV pehle se ulta mapped hai (u=0 x=+300 par),
+     isliye same texture peeche se bhi seedha padhta hai. repeat.x=-1 lagane
+     se hi back text mirror ho raha tha — front material hi dono taraf. */
+  const edge = new THREE.MeshStandardMaterial({ color: "#1B2440", roughness: 0.6 });
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(600, 150, 14), [edge, edge, edge, edge, front, front]);
   panel.position.set(xf.x, xf.y + 232 * xf.scale, xf.z);
   panel.rotation.y = xf.rotY;
   panel.scale.setScalar(xf.scale);
@@ -613,11 +685,13 @@ function addBanner(kit: Kit, xf: Xf, text: string, accent: string) {
 
 function addTyreStack(kit: Kit, base: THREE.Matrix4, variant: number) {
   const cols = ["#E8322A", "#F4F6FA", "#2B6CB0", "#FFC400"];
+  /* torus tube vertical thickness 27.2: pehla centre 13 (bottom ~0, pehle 4
+     float), spacing 27 (31 par layers ke beech gap float karta tha) */
   for (let i = 0; i < 3; i++) { /* flat stack: torus rotated X 90 only (any Y spin tilts it) */
     kit.solid.add(base, GEO.torus, cols[(variant + i) % cols.length],
-      (i % 2 ? 6 : -4), 17 + i * 31, (i % 2 ? -3 : 5), Math.PI / 2, 0, 0, 80, 80, 80);
+      (i % 2 ? 6 : -4), 13 + i * 27, (i % 2 ? -3 : 5), Math.PI / 2, 0, 0, 80, 80, 80);
   }
-  kit.solid.add(base, GEO.cyl, "#232838", 0, 96, 0, 0, 0, 0, 56, 10, 56);
+  kit.solid.add(base, GEO.cyl, "#232838", 0, 84, 0, 0, 0, 0, 56, 10, 56); /* stack top ~82 par baitha, 96 par float tha */
 }
 
 function addCone(kit: Kit, base: THREE.Matrix4) {
@@ -641,12 +715,13 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
     if (v === 0) { /* igloo */
       p.add(base, GEO.sph, "#F4F9FF", 0, 42, 0, 0, 0, 0, 300, 262, 300);
       p.add(base, GEO.sph, "#DCEEFF", 0, 4, 0, 0, 0, 0, 322, 60, 322);
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2;
-        p.add(base, GEO.box, i % 2 ? "#EAF4FF" : "#CFE8FF", Math.cos(a) * 128, 52, Math.sin(a) * 128, 0, -a, 0, 62, 34, 20); }
+      for (let i = 0; i < 8; i++) { if (i === 2) continue; /* i=2 doorway (+z) par hai */
+        const a = (i / 8) * Math.PI * 2;
+        p.add(base, GEO.box, i % 2 ? "#EAF4FF" : "#CFE8FF", Math.cos(a) * 144, 52, Math.sin(a) * 144, 0, -a, 0, 62, 34, 20); } /* 128 par dome (r~149) ke andar buried the */
       p.add(base, GEO.box, "#1B3A5C", 0, 46, 138, 0, 0, 0, 74, 92, 46); /* doorway */
       p.add(base, GEO.torus, "#BFE3FF", 0, 52, 156, 0, 0, 0, 96, 110, 34);
       p.add(base, GEO.cyl, "#33415F", 0, 196, 0, 0, 0, 0, 10, 92, 10);
-      p.add(base, GEO.tri, "#38BDF8", 30, 240, 0, 0, 0, -Math.PI / 2, 58, 34, 1);
+      p.add(base, GEO.tri, "#38BDF8", 0, 213, 0, 0, 0, Math.PI / 2, 58, 34, 1); /* kinara pole par, tip +x; pehle pole se alag float, tip pole ki taraf */
     } else if (v === 1) { /* snowman */
       p.add(base, GEO.sph, "#FFFFFF", 0, 62, 0, 0, 0, 0, 190, 150, 190);
       p.add(base, GEO.sph, "#F4F9FF", 0, 168, 0, 0, 0, 0, 138, 124, 138);
@@ -657,10 +732,10 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
         p.add(base, GEO.cyl, "#6B4423", sd * 96, 196, 0, 0, 0, sd * 1.05, 13, 118, 13); /* stick arm */
       }
       p.add(base, GEO.torus, "#E8322A", 0, 216, 0, Math.PI / 2, 0, 0, 104, 104, 52); /* scarf */
-      p.add(base, GEO.box, "#E8322A", 38, 168, 52, 0.2, 0, 0.15, 34, 76, 12);
+      p.add(base, GEO.box, "#E8322A", 38, 168, 60, 0.2, 0, 0.15, 34, 76, 12); /* z52 par pet ke andar buried tha */
       p.add(base, GEO.cyl, "#26314E", 0, 316, 0, 0, 0, 0.12, 118, 14, 118); /* hat brim */
       p.add(base, GEO.cyl, "#33415F", 4, 348, 0, 0, 0, 0.12, 76, 58, 76);
-      for (let i = 0; i < 3; i++) p.add(base, GEO.sph, "#1B2440", 0, 188 - i * 36, 62 - i * 4, 0, 0, 0, 15, 15, 15);
+      for (let i = 0; i < 3; i++) p.add(base, GEO.sph, "#1B2440", 0, 188 - i * 36, [62, 64, 63][i], 0, 0, 0, 15, 15, 15); /* 58/54 wale button pet ke andar buried the */
     } else if (v === 2) { /* frozen fountain */
       p.add(base, GEO.cyl, "#BFE3FF", 0, 30, 0, 0, 0, 0, 290, 60, 290);
       p.add(base, GEO.cyl, "#EAF4FF", 0, 66, 0, 0, 0, 0, 308, 22, 308);
@@ -679,7 +754,7 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
         [-42, -62, 158, 0.2, "#E0F2FE"], [52, -58, 176, -0.22, "#38BDF8"]];
       for (const [x, z, h, tilt, col] of shards) {
         p.add(base, GEO.cone, col, x, h / 2 + 18, z, tilt * 0.6, 0, tilt, 86, h, 86);
-        g.add(base, GEO.sph, "#FFFFFF", x - tilt * h * 0.45, h + 26, z, 0, 0, 0, 22, 22, 22);
+        g.add(base, GEO.sph, "#FFFFFF", x - tilt * h * 0.45, h + 26, z + tilt * 0.3 * h, 0, 0, 0, 22, 22, 22); /* rx tilt tip ko +z le jata hai; glow peeche float karta tha */
       }
     }
     return;
@@ -687,13 +762,15 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
   if (theme === "desert") {
     if (v === 0) { /* oasis */
       p.add(base, GEO.sph, "#E8C07A", 0, 2, 0, 0, 0, 0, 320, 52, 320);
-      g.add(base, GEO.cyl, "#0EA5E9", -18, 26, 18, 0, 0, 0, 218, 14, 176); /* water */
-      g.add(base, GEO.cyl, "#7DD3FC", -18, 34, 18, 0, 0, 0, 168, 6, 132);
+      g.add(base, GEO.cyl, "#0EA5E9", -18, 19, 18, 0, 0, 0, 218, 12, 176); /* water: 26 par kinara ret ke upar cake jaisa khada tha */
+      g.add(base, GEO.cyl, "#7DD3FC", -18, 26, 18, 0, 0, 0, 168, 6, 132);
       for (const [x, z, lean] of [[96, -64, 0.16], [-108, -78, -0.12]] as const) {
         p.add(base, GEO.cylTaper, "#A96A2C", x, 108, z, 0, 0, lean, 40, 216, 40);
         for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2;
+          /* crown cluster trunk axis par: frond base y~197 par axis offset
+             ~-89*sin(lean); -190*lean crown ko trunk se ~16 alag kar deta tha */
           p.add(base, GEO.cone, i % 2 ? "#2E9E5B" : "#37C978",
-            x + lean * -190 + Math.cos(a) * 70, 232, z + Math.sin(a) * 70, Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15, 42, 172, 13); }
+            x + lean * -95 + Math.cos(a) * 70, 232, z + Math.sin(a) * 70, Math.sin(a) * 1.15, 0, -Math.cos(a) * 1.15, 42, 172, 13); }
       }
       for (let i = 0; i < 5; i++) { const a = i * 1.35 + 0.4;
         p.add(base, GEO.sph, "#B45309", Math.cos(a) * 132, 22, Math.sin(a) * 118, 0, a, 0, 58, 42, 48); }
@@ -714,8 +791,8 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
       strata.forEach(([w, h, y, col], i) =>
         p.add(base, GEO.box, col, (i % 2 ? 14 : -12), y, (i % 2 ? -8 : 10), 0, i * 0.22, 0, w, h, w * 0.82));
       p.add(base, GEO.sph, "#92400E", 0, 268, 0, 0, 0, 0, 128, 62, 108);
-      p.add(base, GEO.cyl, "#2E9E5B", 128, 74, 84, 0, 0, 0, 40, 148, 40); /* cactus */
-      p.add(base, GEO.sph, "#FF4D8D", 128, 162, 84, 0, 0, 0, 24, 18, 24);
+      p.add(base, GEO.cyl, "#2E9E5B", 162, 74, 92, 0, 0, 0, 40, 148, 40); /* cactus: 128,84 par strata ke andar buried tha */
+      p.add(base, GEO.sph, "#FF4D8D", 162, 162, 92, 0, 0, 0, 24, 18, 24);
     } else { /* market stall */
       for (const sd of [-1, 1]) p.add(base, GEO.cyl, "#7C4A1E", sd * 118, 110, 62, 0, 0, 0, 20, 220, 20);
       for (let i = 0; i < 5; i++)
@@ -731,7 +808,7 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
   /* candy */
   if (v === 0) { /* cupcake */
     p.add(base, GEO.cyl, "#FDE68A", 0, 14, 0, 0, 0, 0, 276, 28, 276); /* plate */
-    p.add(base, GEO.cylTaper, "#EC4899", 0, 88, 0, 0, 0, 0, 208, 128, 208); /* wrapper */
+    p.add(base, GEO.cylFlare, "#EC4899", 0, 88, 0, 0, 0, 0, 208, 128, 208); /* wrapper upar chauda; taper ulta tha */
     for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2;
       p.add(base, GEO.box, "#F9A8D4", Math.cos(a) * 92, 88, Math.sin(a) * 92, 0, -a, 0, 20, 122, 14); }
     p.add(base, GEO.sph, "#FFF1F2", 0, 168, 0, 0, 0, 0, 236, 112, 236); /* frosting */
@@ -740,11 +817,12 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
     p.add(base, GEO.sph, "#E8322A", 0, 322, 0, 0, 0, 0, 46, 46, 46); /* cherry */
     p.add(base, GEO.cyl, "#2E9E5B", 12, 352, 0, 0, 0, -0.5, 9, 44, 9);
     BUNTING.forEach((col, i) => { const a = i * 1.7;
-      p.add(base, GEO.box, col, Math.cos(a) * 74, 216 + (i % 3) * 26, Math.sin(a) * 74, a, a, 0, 26, 9, 9); });
+      const [rad, y]: [number, number] = [[92, 196], [74, 232], [42, 272]][i % 3] as [number, number]; /* upar wali layer par rad74 hawa mein tha */
+      p.add(base, GEO.box, col, Math.cos(a) * rad, y, Math.sin(a) * rad, a, a, 0, 26, 9, 9); });
   } else if (v === 1) { /* jelly dome + gumdrops */
-    p.add(base, GEO.cyl, "#FFFFFF", 0, 16, 0, 0, 0, 0, 292, 32, 292);
-    p.add(base, GEO.sph, "#A3E635", 0, 30, 0, 0, 0, 0, 252, 218, 252);
-    p.add(base, GEO.sph, "#D9F99D", -52, 168, 66, 0, 0, 0.4, 92, 46, 60); /* highlight */
+    p.add(base, GEO.cyl, "#FFFFFF", 0, 16, 0, 0, 0, 0, 332, 32, 332); /* gumdrop plate kinare se bahar float karte the */
+    p.add(base, GEO.sph, "#BBF7D0", 0, 30, 0, 0, 0, 0, 252, 218, 252);
+    p.add(base, GEO.sph, "#D9F99D", -44, 128, 58, 0, 0, 0.4, 92, 46, 60); /* highlight dome (top 139) ke upar float karta tha */
     g.add(base, GEO.sph, "#ECFCCB", 0, 258, 0, 0, 0, 0, 34, 30, 34);
     const drops = ["#EC4899", "#A855F7", "#38BDF8", "#FFC400", "#FF7A1A", "#37C978"];
     drops.forEach((col, i) => { const a = (i / 6) * Math.PI * 2 + 0.3;
@@ -754,9 +832,11 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
     p.add(base, GEO.cyl, "#9D174D", 0, 16, 0, 0, 0, 0, 190, 32, 190);
     p.add(base, GEO.cyl, "#FFFFFF", 0, 96, 0, 0, 0, 0, 34, 132, 34);
     p.add(base, GEO.torus, "#E8A85C", 0, 252, 0, 0, 0, 0, 300, 300, 300); /* dough */
-    p.add(base, GEO.torus, "#EC4899", 0, 262, 26, 0, 0, 0, 284, 284, 250); /* icing */
-    BUNTING.concat(BUNTING).forEach((col, i) => { const a = i * 0.83;
-      p.add(base, GEO.box, col, Math.cos(a) * 118, 252 + Math.sin(a) * 118, 74, a, 0, a * 2, 30, 10, 10); });
+    for (const sd of [-1, 1]) { /* icing dono taraf: peeche plain dough dikhta tha */
+      p.add(base, GEO.torus, "#EC4899", 0, 262, sd * 26, 0, 0, 0, 284, 284, 250);
+      BUNTING.concat(BUNTING).forEach((col, i) => { const a = i * 0.83;
+        p.add(base, GEO.box, col, Math.cos(a) * 118, 252 + Math.sin(a) * 118, sd * 60, a, 0, a * 2, 30, 10, 10); }); /* z74 icing surface (~63) se aage float tha */
+    }
   } else { /* striped candy poles */
     const poles: [number, number, number, string][] = [
       [-92, -30, 252, "#EC4899"], [0, 42, 322, "#A855F7"], [92, -30, 252, "#38BDF8"]];
@@ -764,7 +844,7 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
       for (let i = 0; i < 6; i++)
         p.add(base, GEO.cyl, i % 2 ? "#FFFFFF" : col, x, 24 + (i * h) / 6, z, 0, 0, 0, 44, h / 6 + 4, 44);
       p.add(base, GEO.sph, col, x, h + 58, z, 0, 0, 0, 96, 96, 96);
-      p.add(base, GEO.torus, "#FFFFFF", x, h + 58, z + 34, 0, 0, 0, 58, 58, 30);
+      p.add(base, GEO.torus, "#FFFFFF", x, h + 58, z + 42, 0, 0, 0, 58, 58, 30); /* z34 par ring sphere mein buried tha */
     }
     p.add(base, GEO.sph, "#FBCFE8", 0, 6, 0, 0, 0, 0, 300, 52, 240);
   }
@@ -776,18 +856,19 @@ function addLandmark(kit: Kit, base: THREE.Matrix4, theme: MapThemeId, variant: 
 function addArch(kit: Kit, base: THREE.Matrix4, theme: MapThemeId) {
   const p = kit.solid;
   const pal = theme === "snow" ? ["#BFE3FF", "#38BDF8", "#EAF4FF"]
-    : theme === "desert" ? ["#B45309", "#D97706", "#FDE68A"] : ["#EC4899", "#FFFFFF", "#A3E635"];
+    : theme === "desert" ? ["#B45309", "#D97706", "#FDE68A"] : ["#FBCFE8", "#FFFFFF", "#F9A8D4"];
   for (const sd of [-1, 1]) {
-    for (let i = 0; i < 4; i++)
-      p.add(base, GEO.box, pal[i % 2], sd * 230, 30 + i * 56, 0, 0, i * 0.12, 0, 72, 58, 72);
-    p.add(base, GEO.box, pal[2], sd * 230, 262, 0, 0, 0, 0, 96, 30, 96);
-    kit.glow.add(base, GEO.sph, theme === "desert" ? "#FFE9A8" : "#FFFFFF", sd * 230, 300, 0, 0, 0, 0, 34, 34, 34);
+    for (let i = 0; i < 4; i++) /* pehla block bottom y=0 (30 par 1 float tha) */
+      p.add(base, GEO.box, pal[i % 2], sd * 230, 29 + i * 56, 0, 0, i * 0.12, 0, 72, 58, 72);
+    p.add(base, GEO.box, pal[2], sd * 230, 241, 0, 0, 0, 0, 96, 30, 96); /* bottom 226 = pillar top; 262 par cap hawa mein tha */
+    kit.glow.add(base, GEO.sph, theme === "desert" ? "#FFE9A8" : "#FFFFFF", sd * 230, 273, 0, 0, 0, 0, 34, 34, 34); /* cap top 256 par baitha; 300 par float tha */
   }
   p.add(base, GEO.archTop, pal[0], 0, 215, 0, 0, 0, 0, 460, 380, 120);
   p.add(base, GEO.archTop, pal[1], 0, 215, 34, 0, 0, 0, 402, 330, 70);
   for (let i = 0; i < 7; i++) { const a = Math.PI * (0.12 + (i / 6) * 0.76);
-    kit.glow.add(base, GEO.sph, BUNTING[i % BUNTING.length],
-      Math.cos(a) * 222, 215 + Math.sin(a) * 184, 52, 0, 0, 0, 24, 24, 24); }
+    for (const sd of [-1, 1]) /* dono taraf; z52 arch face (z20) se aage float tha */
+      kit.glow.add(base, GEO.sph, BUNTING[i % BUNTING.length],
+        Math.cos(a) * 222, 215 + Math.sin(a) * 184, sd * 20, 0, 0, 0, 24, 24, 24); }
 }
 
 /** Stacked crates with accent edge trim — cover dressing for corners and
@@ -797,13 +878,23 @@ function addCrateCluster(kit: Kit, base: THREE.Matrix4, theme: MapThemeId,
   const p = kit.solid;
   const body = theme === "snow" ? "#7C5A36" : theme === "desert" ? "#C97F35" : "#B45309";
   const trim = THEME_ACCENT[theme];
+  /* y = size/2 (ground) ya neeche wale crate ka top + size/2: pehle
+     2nd float 6, 3rd float 8, 4th zameen ke 8 neeche dhansa tha */
   const spots: [number, number, number, number][] = [
-    [0, 52, 0, 0.1], [104, 52, 18, -0.18], [48, 152, -6, 0.32], [-96, 44, 30, 0.5], [120, 138, 44, 0.05]];
+    [0, 52, 0, 0.1], [104, 46, 18, -0.18], [48, 144, -6, 0.32], [-96, 52, 30, 0.5], [120, 138, 44, 0.05]];
   spots.slice(0, Math.max(1, Math.min(5, count + 1))).forEach(([x, y, z, rot], i) => {
-    const s = 104 - (i % 3) * 12;
+    const s = 104 - (i % 3) * 12, sn = Math.sin(rot), cs = Math.cos(rot);
     p.add(base, GEO.box, i % 2 ? "#E8A85C" : body, ox + x, y, oz + z, 0, rot, 0, s, s, s);
-    for (const e of [-1, 1]) { p.add(base, GEO.box, trim, ox + x, y + s / 2 - 5, oz + z + e * (s / 2 - 7), 0, rot, 0, s + 6, 11, 14); p.add(base, GEO.box, trim, ox + x + e * (s / 2 - 7), y + s / 2 - 5, oz + z, 0, rot, 0, 14, 11, s + 6); }
-    p.add(base, GEO.box, "#5B3A1E", ox + x, y, oz + z + s / 2 + 3, 0, rot, 0, s * 0.72, 16, 6);
+    /* trim/plank offset bhi rot se ghumao: bina ghumaye rotated trim crate
+       kinare se alag float karta tha. Offset s/2-6: bahar wala face 1
+       proud, crate face se coplanar z-fight nahi. */
+    for (const e of [-1, 1]) {
+      const o = e * (s / 2 - 6);
+      p.add(base, GEO.box, trim, ox + x + o * sn, y + s / 2 - 5, oz + z + o * cs, 0, rot, 0, s + 6, 11, 14);
+      p.add(base, GEO.box, trim, ox + x + o * cs, y + s / 2 - 5, oz + z - o * sn, 0, rot, 0, 14, 11, s + 6);
+    }
+    const po = s / 2 + 3;
+    p.add(base, GEO.box, "#5B3A1E", ox + x + po * sn, y, oz + z + po * cs, 0, rot, 0, s * 0.72, 16, 6);
   });
 }
 
@@ -815,7 +906,7 @@ export type PropPlacement = {
   kind: PropKind; x: number; z: number; y?: number;
   rotY?: number; scale?: number; variant?: number; text?: string;
 };
-const THEME_ACCENT: Record<MapThemeId, string> = { snow: "#38BDF8", desert: "#0EA5E9", candy: "#A3E635" };
+const THEME_ACCENT: Record<MapThemeId, string> = { snow: "#38BDF8", desert: "#FBBF24", candy: "#FF8FBE" };
 
 /** Place any number of props; returns ONE group of ~2-6 draw calls total.
  *  Placement rule (no collision exists for props): keep them OUTSIDE the
@@ -842,26 +933,29 @@ export function buildMapProps(theme: MapThemeId, placements: PropPlacement[]): T
 
 /** Ready-made perimeter dressing: trees + lamps alternating outside the
  *  wall, one banner mid-side facing in, tyre stacks at the corners.
- *  half = HALF (1600). ~44 props, still ~6 draw calls. */
-export function defaultPerimeterProps(theme: MapThemeId, half = 1600): PropPlacement[] {
-  const out: PropPlacement[] = [], off = half + 185;
+ *  half = HALF (1360). Spacing half/4: chhote arena par bhi kinara bhara
+ *  lage. ~44 props, still ~6 draw calls (merged). */
+export function defaultPerimeterProps(theme: MapThemeId, half = 1360): PropPlacement[] {
+  const out: PropPlacement[] = [], off = half + 185, step = Math.round(half / 4);
   for (let side = 0; side < 4; side++) {
     const rotY = -side * Math.PI / 2; // local +Z faces arena centre on every side
-    for (let t = -1200; t <= 1200; t += 400) {
+    for (let t = -3 * step; t <= 3 * step; t += step) {
       if (t === 0) continue; // banner spot
-      const kind: PropKind = ((t / 400 + side) % 2 === 0) ? "tree" : "lamp";
+      const kind: PropKind = ((t / step + side) % 2 === 0) ? "tree" : "lamp";
       const x = side === 0 ? t : side === 1 ? off : side === 2 ? -t : -off;
       const z = side === 0 ? -off : side === 1 ? t : side === 2 ? off : -t;
-      out.push({ kind, x, z, rotY, scale: kind === "tree" ? 1.02 : 0.95 });
+      /* y=-6: perimeter floor (WORLD) ke bahar hai, neeche water y=-6 hai —
+         y=0 par saare props paani ke 6 upar float karte the */
+      out.push({ kind, x, z, y: -6, rotY, scale: 0.82 });
     }
     const bx = side === 1 ? off : side === 3 ? -off : 0;
     const bz = side === 0 ? -off : side === 2 ? off : 0;
-    out.push({ kind: "banner", x: bx, z: bz, rotY });
+    out.push({ kind: "banner", x: bx, z: bz, y: -6, rotY, scale: 0.72, /* 0.85 par panel kinara +-255, bagal tree (340, canopy r~103) se overlap */ text: theme === "candy" ? "SUGAR S-CURVE" : theme === "desert" ? "CANYON CROSS" : "FROST RING" });
     const cx = (side === 0 || side === 1) ? off : -off;
     const cz = (side === 1 || side === 2) ? off : -off;
-    out.push({ kind: "tyres", x: cx, z: cz, rotY, scale: 1.1 });
-    out.push({ kind: "cone", x: cx * 0.94, z: cz, scale: 0.92 });
-    out.push({ kind: "cone", x: cx, z: cz * 0.94, scale: 0.92 });
+    out.push({ kind: "tyres", x: cx, z: cz, y: -6, rotY, scale: 0.9 });
+    out.push({ kind: "cone", x: cx * 0.94, z: cz, y: -6, scale: 0.92 });
+    out.push({ kind: "cone", x: cx, z: cz * 0.94, y: -6, scale: 0.92 });
   }
   return out;
 }
@@ -964,7 +1058,7 @@ export function buildGiftBox(opts: {
 
 /** Textured arena floor (replaces the single flat floorTexture plane).
  *  repeat 6 => one 1024 tile per ~533 units: detail stays crisp up close. */
-export function buildGroundPlane(theme: MapThemeId, size = 3200): THREE.Mesh {
+export function buildGroundPlane(theme: MapThemeId, size = 2720): THREE.Mesh {
   const rep = Math.max(2, Math.round(size / 533));
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), groundMaterial(theme, [rep, rep]));
   m.rotation.x = -Math.PI / 2;
@@ -990,9 +1084,12 @@ export function buildRoadStrip(length: number, width: number, opts: {
     const kh = opts.kerbH ?? 14;
     for (const sd of [-1, 1]) {
       const kerb = new THREE.Mesh(
-        new THREE.BoxGeometry(26, kh, length),
-        kerbMaterial([1, Math.max(1, Math.round(length / 104))]));
-      kerb.position.set(sd * (width / 2 + 13), kh / 2 - 2, 0);
+        new THREE.BoxGeometry(14, kh, length), /* barrier visual patla: kart side kerb ke andar clip kam dikhe */
+        kerbBoxMaterials(length, false));
+      /* kerb road edge ke ANDAR flush: bahar rakhne par deck par overhang
+         float karta tha aur tunnel mein poora kerb deewar box ke andar
+         buried ho jata tha (sirf sliver dikhta) */
+      kerb.position.set(sd * (width / 2 - 7), kh / 2 - 2, 0);
       kerb.castShadow = true; kerb.receiveShadow = true;
       g.add(kerb);
     }
@@ -1006,15 +1103,18 @@ export function buildWallRun(length: number, height = 92, theme: MapThemeId = "s
   const g = new THREE.Group();
   const wall = new THREE.Mesh(
     new THREE.BoxGeometry(length, height, 56),
-    wallPanelMaterial(theme, [Math.max(1, Math.round(length / 180)), 1]));
+    wallBoxMaterials(theme, length, 56)); /* end-face smear fix */
   wall.position.y = height / 2;
   wall.castShadow = true; wall.receiveShadow = true;
   g.add(wall);
+  /* rail ek sira 51 chhota: 4 runs ke corner par dono rail top coplanar
+     overlap karke z-fight karte the; chhota sira bagal wali rail ke inner
+     kinare par exact milta hai (caller length = WORLD+96) */
   const rail = new THREE.Mesh(
-    new THREE.BoxGeometry(length, 12, 62),
-    cached("wall-rail", () => new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#ffffff"), roughness: 0.45, metalness: 0.05 })));
-  rail.position.y = height + 6;
+    new THREE.BoxGeometry(length - 51, 12, 62),
+    cached(`wall-rail|${theme}`, () => new THREE.MeshStandardMaterial({
+      color: new THREE.Color(WALL_PAL[theme].stripe), roughness: 0.45, metalness: 0.05 })));
+  rail.position.set(-25.5, height + 6, 0);
   rail.castShadow = true;
   g.add(rail);
   return g;
@@ -1022,16 +1122,19 @@ export function buildWallRun(length: number, height = 92, theme: MapThemeId = "s
 
 /** Red/white kerb frame just inside the outer wall (ground-level edge
  *  definition the old baked floor border used to provide). */
-export function buildPerimeterKerb(half = 1600): THREE.Group {
+export function buildPerimeterKerb(half = 1360): THREE.Group {
   const g = new THREE.Group(), len = half * 2 - 60;
   for (let i = 0; i < 4; i++) {
+    /* ek sira 24 chhota (centre -12 shift): corner par dono kerb top
+       coplanar overlap z-fight karta tha; bagal wala kerb corner bharta hai */
     const kerb = new THREE.Mesh(
-      new THREE.BoxGeometry(len, 16, 30),
-      kerbMaterial([Math.max(1, Math.round(len / 104)), 1]));
+      new THREE.BoxGeometry(len - 24, 16, 18), /* perimeter kerb patla — kart clip kam */
+      kerbBoxMaterials(len, true));
     const a = i * Math.PI / 2;
-    kerb.position.set(Math.sin(a) * (half - 45), 6, Math.cos(a) * (half - 45));
+    kerb.position.set(Math.sin(a) * (half - 45) - Math.cos(a) * 12, 6,
+      Math.cos(a) * (half - 45) + Math.sin(a) * 12);
     kerb.rotation.y = a;
-    kerb.receiveShadow = true;
+    kerb.castShadow = true; kerb.receiveShadow = true;
     g.add(kerb);
   }
   return g;
@@ -1046,6 +1149,9 @@ export function buildPerimeterKerb(half = 1600): THREE.Group {
  *  so a whole tunnel costs 2 draw calls however long it is.
  *
  *  Local space matches buildRoadStrip: length along +Z, width X, floor y=0.
+ *  width = INNER clear width (deewar ke inner faces ke beech), seg width
+ *  nahi: seg 360 pass karne par wall strips/ribs/hazard deewar box (inner
+ *  face +-167) ke andar buried ho jate the. Page Wd-26 pass karta hai.
  *  Default height 123 = real interior (TUN_Y -135 to roof underside -12);
  *  beams/lights sit at y>=104 so a jumping kart (roof clamp TUN_Y+108)
  *  never visually clips them, and wall strips are flush (<=8 units proud)
@@ -1055,7 +1161,7 @@ export function buildPerimeterKerb(half = 1600): THREE.Group {
  *  group, the lights must stay visible from inside):
  *    const dress: THREE.Group[] = [];              // before the segs loop
  *    // inside `else if (s.k === "tunnel")`, after the road strip:
- *    const d = buildTunnelDressing(id, L, Wd);
+ *    const d = buildTunnelDressing(id, L, Wd - 26); // inner clear width
  *    d.position.set(s.x, TUN_Y, s.z);
  *    d.rotation.y = alongX ? Math.PI / 2 : 0;
  *    dress.push(d);
@@ -1099,8 +1205,10 @@ export function buildTunnelDressing(
     const n = Math.max(2, Math.floor(length / 72));
     for (let i = 0; i < n; i++) {
       const z = -hl + 36 + i * 72;
+      /* y=24: rotated bar ka neeche wala corner y~0 par (20 par floor ke
+         ~4 neeche dhans jata tha) */
       kit.solid.add(I, GEO.box, i % 2 ? "#16181F" : "#FFC400",
-        sd * (hw - 3), 20, z, sd * 0.62, 0, 0, 5, 30, 40);
+        sd * (hw - 3), 24, z, sd * 0.62, 0, 0, 5, 30, 40);
     }
     /* floor edge guide line on the asphalt, inside the kerb */
     kit.glow.add(I, GEO.box, accent, sd * (hw - 46), 3, 0, 0, 0, 0, 9, 3, length - 40);
@@ -1112,14 +1220,14 @@ export function buildTunnelDressing(
     for (const sd of [-1, 1]) {
       kit.solid.add(I, GEO.box, dark, sd * (hw - 9), ceil / 2, z, 0, 0, 0, 18, ceil, 18);
       kit.glow.add(I, GEO.box, "#7CFFB2", sd * (hw - 20), ceil / 2, z, 0, 0, 0, 6, ceil - 14, 8);
-      kit.solid.add(I, GEO.box, "#FFC400", sd * (hw - 9), 16, z, 0, 0, 0, 20, 32, 20);
-      kit.solid.add(I, GEO.box, "#16181F", sd * (hw - 9), 16, z, 0.62, 0, 0, 21, 12, 34);
+      kit.solid.add(I, GEO.box, "#FFC400", sd * (hw - 9), 16, z, 0, 0, 0, 20, 32, 20); /* w20: inner face post se 1 proud, coplanar z-fight nahi */
+      kit.solid.add(I, GEO.box, "#16181F", sd * (hw - 9), 16, z, 0.62, 0, 0, 22, 12, 34); /* w22: peele block se 1 aur proud, teeno face alag plane par */
     }
     kit.solid.add(I, GEO.box, dark, 0, ceil - 2, z, 0, 0, 0, width, 16, 18);
     kit.glow.add(I, GEO.box, "#7CFFB2", 0, ceil - 13, z, 0, 0, 0, width - 36, 6, 8);
   }
 
-  const g = kitGroup(kit);
+  const g = kitGroup(kit, false); /* andar ki dressing sun shadow cast na kare */
   g.name = `tunnel-dressing-${theme}`;
   return g;
 }

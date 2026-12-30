@@ -393,6 +393,27 @@ export function Cards({ list }: { list: readonly Game[] }) {
           <Heart fill={favorites.includes("kart-smash" as never) ? "#ff668f" : "none"} />
         </button>
       </article>
+      <article className="card">
+        <Link href="/games/mountain-rush" onClick={goLandscapeFromTap}>
+          <div className="thumb">
+            <img className="mountain-thumb-img" src="/art/mountain-rush.webp?v=1" srcSet="/art/sizes/384-mountain-rush.webp?v=1 384w, /art/sizes/768-mountain-rush.webp?v=1 768w, /art/mountain-rush.webp?v=1 1280w" sizes="(max-width:760px) 50vw, 400px" alt="Mountain Rush 3D" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center" }} />
+            <span className="badge3d badge-new">NEW</span>
+          </div>
+          <div className="caption">
+            <div>
+              <h3>Mountain Rush 3D</h3>
+              <span>Racing</span>
+            </div>
+            <span className="round">
+              <Play size={19} fill="currentColor" />
+            </span>
+          </div>
+        </Link>
+        <button className="round like" aria-pressed={favorites.includes("mountain-rush" as never)}
+          aria-label="Add to favorites: Mountain Rush 3D" onClick={() => toggle("mountain-rush" as never)}>
+          <Heart fill={favorites.includes("mountain-rush" as never) ? "#ff668f" : "none"} />
+        </button>
+      </article>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import ExitButton from "./ExitButton";
 
 export const metadata = {
   title: "Mountain Rush 3D — PlayRidge",
@@ -14,6 +14,7 @@ export default function MountainRushPage() {
         inset: 0,
         overflow: "hidden",
         background: "#101c2b",
+        zIndex: 999,
       }}
     >
       <iframe
@@ -23,27 +24,7 @@ export default function MountainRushPage() {
         allowFullScreen
         style={{ width: "100%", height: "100%", border: 0, display: "block" }}
       />
-      <Link
-        href="/"
-        aria-label="Exit to PlayRidge home"
-        style={{
-          position: "absolute",
-          left: 14,
-          bottom: 14,
-          zIndex: 5,
-          color: "#eaf6ff",
-          background: "rgba(10,20,36,.82)",
-          border: "1.5px solid rgba(163,230,53,.75)",
-          borderRadius: 999,
-          padding: "8px 18px",
-          fontSize: 13,
-          fontWeight: 900,
-          letterSpacing: ".12em",
-          textDecoration: "none",
-        }}
-      >
-        EXIT
-      </Link>
+      <ExitButton />
     </main>
   );
 }

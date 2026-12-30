@@ -258,6 +258,7 @@ export function Arcade({ children }: { children: ReactNode }) {
   const s = useStore();
   const { show, panel, ranks, user } = s;
   const path = usePathname();
+  const bare = path === "/games/mountain-rush";
   const game = findGame(path.split("/").pop()) || games[0];
   const close = useCallback(() => show(null), [show]);
   useEffect(() => {
@@ -283,6 +284,7 @@ export function Arcade({ children }: { children: ReactNode }) {
       <a href="#main" className="skip">
         Skip to games
       </a>
+      {!bare && (
       <header className="top">
         <p className="announcement">More games and updates are coming soon!</p>
         <nav aria-label="Main" className="wrap">
@@ -324,6 +326,7 @@ export function Arcade({ children }: { children: ReactNode }) {
           </button>
         </nav>
       </header>
+      )}
       <main className="wrap" id="main">
         {s.problem && (
           <button className="notice" onClick={() => show("account")}>
@@ -332,12 +335,15 @@ export function Arcade({ children }: { children: ReactNode }) {
         )}
         {children}
       </main>
+      {!bare && (
       <footer className="wrap">
         <Logo />
         <Link href="/privacy">Privacy policy</Link>
         <span className="tagline">Play at the Top</span>
         <span>© Playridge</span>
       </footer>
+      )}
+      {!bare && (
       <nav className="bottom" aria-label="Mobile">
         <Link href="/" aria-current={path === "/" ? "page" : undefined}>
           <House />
@@ -360,6 +366,7 @@ export function Arcade({ children }: { children: ReactNode }) {
           Profile
         </button>
       </nav>
+      )}
       {panel && <Popup close={close} panel={panel} />}
     </Context.Provider>
   );

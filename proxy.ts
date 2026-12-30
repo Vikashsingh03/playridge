@@ -6,7 +6,7 @@ import { config as firebase, cloud } from "./lib/config";
 export function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development";
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const frames: string[] = [];
+  const frames: string[] = ["'self'"]; // Mountain Rush game iframe (same-origin)
   const connections = ["'self'", "wss://broker.emqx.io:8084", "wss://broker.hivemq.com:8884", "wss://test.mosquitto.org:8081", "ws://127.0.0.1:8899"]; // Ludo Ridge online room (public MQTT)
   const scripts = ["'self'", "'nonce-" + nonce + "'", "'strict-dynamic'"];
   if (dev) {

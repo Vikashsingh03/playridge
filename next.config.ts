@@ -45,6 +45,10 @@ const config: NextConfig = {
           },
         ],
       },
+      {
+        source: "/mountain-rush/:path*",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
+      },
     ];
   },
 };

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { GameArt } from "./GameArt";
 import { canPreload, loadScene } from "@/lib/warmup";
 import { useRef, useState, useEffect } from "react";
@@ -271,7 +271,7 @@ export function Cards({ list }: { list: readonly Game[] }) {
                 {clip === game
                   ? "GAMEPLAY"
                   : game.art === "bhoot"
-                    ? "3D · NEW"
+                    ? "3D Â· NEW"
                     : "3D"}
               </span>
             </div>
@@ -414,6 +414,27 @@ export function Cards({ list }: { list: readonly Game[] }) {
           <Heart fill={favorites.includes("mountain-rush" as never) ? "#ff668f" : "none"} />
         </button>
       </article>
+      <article className="card">
+        <Link href="/games/akgec-campus-ride" onClick={goLandscapeFromTap}>
+          <div className="thumb">
+            <img src="/art/akgec-campus-ride.jpg" alt="AKGEC Campus Ride" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center" }} />
+            <span className="badge3d badge-new">NEW</span>
+          </div>
+          <div className="caption">
+            <div>
+              <h3>AKGEC Campus Ride</h3>
+              <span>Explore</span>
+            </div>
+            <span className="round">
+              <Play size={19} fill="currentColor" />
+            </span>
+          </div>
+        </Link>
+        <button className="round like" aria-pressed={favorites.includes("akgec-campus-ride" as never)}
+          aria-label="Add to favorites: AKGEC Campus Ride" onClick={() => toggle("akgec-campus-ride" as never)}>
+          <Heart fill={favorites.includes("akgec-campus-ride" as never) ? "#ff668f" : "none"} />
+        </button>
+      </article>
     </div>
   );
 }
@@ -482,7 +503,7 @@ export default function Home() {
         <Daily />
       </div>
       <section className="topstrip" aria-label="Your top scores">
-        <h3>🏆 Top Scores</h3>
+        <h3>ðŸ† Top Scores</h3>
         {[...games]
           .sort((a, b) => (profile.best[b.id] ?? 0) - (profile.best[a.id] ?? 0))
           .slice(0, 3)
@@ -496,10 +517,11 @@ export default function Home() {
             </div>
           ))}
         <button className="shuffle" onClick={() => ranks(games[0])}>
-          View Leaderboard →
+          View Leaderboard â†’
         </button>
       </section>
       <div id="after-library" hidden aria-hidden="true" />
     </>
   );
 }
+

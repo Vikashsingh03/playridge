@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function AkgecCampusRidePage() {
   return (
-    <main style={{ position: "fixed", inset: 0, overflow: "hidden", background: "#101c2b" }}>
+    <main style={{ position: "fixed", inset: 0, overflow: "hidden", background: "#101c2b", zIndex: 999 }}>
       <iframe
         title="PlayRidge AKGEC Campus Ride"
         src="/akgec-campus-ride/index.html"

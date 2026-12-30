@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import {
   useCallback,
   useContext,
@@ -150,7 +150,7 @@ function useStore() {
       } catch {
         if (active && seq === version)
           setProblem(
-            "Couldn’t load your account. Reload or sign out to play as a guest.",
+            "Couldnâ€™t load your account. Reload or sign out to play as a guest.",
           );
       }
     }
@@ -258,7 +258,7 @@ export function Arcade({ children }: { children: ReactNode }) {
   const s = useStore();
   const { show, panel, ranks, user } = s;
   const path = usePathname();
-  const bare = path === "/games/mountain-rush";
+  const bare = path === "/games/mountain-rush" || path === "/games/akgec-campus-ride";
   const game = findGame(path.split("/").pop()) || games[0];
   const close = useCallback(() => show(null), [show]);
   useEffect(() => {
@@ -340,7 +340,7 @@ export function Arcade({ children }: { children: ReactNode }) {
         <Logo />
         <Link href="/privacy">Privacy policy</Link>
         <span className="tagline">Play at the Top</span>
-        <span>© Playridge</span>
+        <span>Â© Playridge</span>
       </footer>
       )}
       {!bare && (
@@ -469,7 +469,7 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
                       className="history-term"
                       onClick={() => setQuery(h)}
                     >
-                      🕐 {h}
+                      ðŸ• {h}
                     </button>
                     <button
                       className="history-delete"
@@ -478,7 +478,7 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
                         saveHistory(history.filter((x) => x !== h))
                       }
                     >
-                      ✕
+                      âœ•
                     </button>
                   </div>
                 ))}
@@ -509,7 +509,7 @@ function Popup({ close, panel }: { close: () => void; panel: Panel }) {
             ))}
             {panel === "search" && !query.trim() && !history.length && (
               <p className="search-empty">
-                🔍 Type a game name to search
+                ðŸ” Type a game name to search
               </p>
             )}
             {(panel !== "search" || query.trim()) && !filtered.length && (
@@ -561,7 +561,7 @@ function Account() {
       else await a.login();
     } catch {
       setProblem(
-        "Sign-in change didn’t complete. Check your connection and allow pop-ups.",
+        "Sign-in change didnâ€™t complete. Check your connection and allow pop-ups.",
       );
     } finally {
       setBusy(false);
@@ -576,7 +576,7 @@ function Account() {
             alt=""
             className="profile-avatar"
           />
-          <span className="photo-edit">✎</span>
+          <span className="photo-edit">âœŽ</span>
           {photo && (
             <button
               type="button"
@@ -619,7 +619,7 @@ function Account() {
               setEditing(!editing);
             }}
           >
-            {editing ? "✔" : "✎"}
+            {editing ? "âœ”" : "âœŽ"}
           </button>
           </div>
           
@@ -643,15 +643,15 @@ function Account() {
           <span>
             {
               {
-                "chappal-se-bach": "🎯",
-                "hostel-heist": "🥷",
-                "auto-rickshaw-madness": "🛺",
-                "bhoot-se-bhaag": "👻",
-              }[g.id] || "🎮"
+                "chappal-se-bach": "ðŸŽ¯",
+                "hostel-heist": "ðŸ¥·",
+                "auto-rickshaw-madness": "ðŸ›º",
+                "bhoot-se-bhaag": "ðŸ‘»",
+              }[g.id] || "ðŸŽ®"
             }{" "}
             {g.name}
           </span>
-          <b>{p.best[g.id] ?? "—"}</b>
+          <b>{p.best[g.id] ?? "â€”"}</b>
         </div>
       ))}
       <h3 className="mt-4">Achievements</h3>
@@ -659,7 +659,7 @@ function Account() {
         {p.awards.length
           ? p.awards
               .map((a) => (a === "Baraat Boss" ? "Ghost Dodger" : a))
-              .join(" · ")
+              .join(" Â· ")
           : "Win a game to earn your first badge."}
       </p>
       <p className="my-3">
@@ -686,15 +686,15 @@ function Account() {
   );
 }
 const LB_GAMES = [
-  { id: "chappal-se-bach", name: "Slipper Dodge", icon: "👟" },
-  { id: "hostel-heist", name: "Hostel Heist", icon: "🏠" },
-  { id: "auto-rickshaw-madness", name: "Rickshaw Rush", icon: "🛺" },
-  { id: "bhoot-se-bhaag", name: "Ghost Escape", icon: "👻" },
-  { id: "blocks", name: "Blocks", icon: "🟩" },
-  { id: "fruit-slice", name: "Fruit Slice", icon: "🍎" },
-  { id: "candy-blast", name: "Candy Blast", icon: "🍬" },
-  { id: "ludo-ridge", name: "Ludo Ridge", icon: "🎲" },
-  { id: "kart-smash", name: "Kart Smash Ridge", icon: "🏎️" },
+  { id: "chappal-se-bach", name: "Slipper Dodge", icon: "ðŸ‘Ÿ" },
+  { id: "hostel-heist", name: "Hostel Heist", icon: "ðŸ " },
+  { id: "auto-rickshaw-madness", name: "Rickshaw Rush", icon: "ðŸ›º" },
+  { id: "bhoot-se-bhaag", name: "Ghost Escape", icon: "ðŸ‘»" },
+  { id: "blocks", name: "Blocks", icon: "ðŸŸ©" },
+  { id: "fruit-slice", name: "Fruit Slice", icon: "ðŸŽ" },
+  { id: "candy-blast", name: "Candy Blast", icon: "ðŸ¬" },
+  { id: "ludo-ridge", name: "Ludo Ridge", icon: "ðŸŽ²" },
+  { id: "kart-smash", name: "Kart Smash Ridge", icon: "ðŸŽï¸" },
 ] as const;
 type LbId = (typeof LB_GAMES)[number]["id"];
 function lbLocal(id: LbId): { best: number; runs: number[] } {
@@ -788,7 +788,7 @@ function Ranks({ close }: { close: () => void }) {
   return (
     <div className="lb">
       <div className="lb-head">
-        <span className="lb-trophy" aria-hidden="true">🏆</span>
+        <span className="lb-trophy" aria-hidden="true">ðŸ†</span>
         <h2 id="title" className="lb-title">Leaderboard</h2>
         <button className="lb-close" onClick={close} aria-label="Close">
           <X />
@@ -818,12 +818,12 @@ function Ranks({ close }: { close: () => void }) {
                 fill={rank === 1 ? "#ffd23f" : rank === 2 ? "#dbe4ff" : "#f0a35e"}
                 color={rank === 1 ? "#b45309" : rank === 2 ? "#8fa3d9" : "#9a4a12"}
               />
-              <span className="lb-ava">{e ? avatar(e.own, e.name) : <span className="lb-initial">–</span>}</span>
+              <span className="lb-ava">{e ? avatar(e.own, e.name) : <span className="lb-initial">â€“</span>}</span>
               <div className="lb-cylinder">
                 <b className="lb-ranknum">{rank}</b>
-                <span className="lb-podname">{e ? e.name : "—"}</span>
+                <span className="lb-podname">{e ? e.name : "â€”"}</span>
                 <span className="lb-podscore">
-                  <Star fill="#ffd23f" color="#ffd23f" /> {e ? fmt(e.score) : "—"}
+                  <Star fill="#ffd23f" color="#ffd23f" /> {e ? fmt(e.score) : "â€”"}
                 </span>
               </div>
             </div>
@@ -831,16 +831,16 @@ function Ranks({ close }: { close: () => void }) {
         })}
       </div>
       <div className="lb-best">
-        <span className="lb-medal" aria-hidden="true">🏅</span>
+        <span className="lb-medal" aria-hidden="true">ðŸ…</span>
         <span>Your Best</span>
         <i />
-        <b><Star fill="#ffd23f" color="#b45309" /> {best ? fmt(best) : "—"}</b>
+        <b><Star fill="#ffd23f" color="#b45309" /> {best ? fmt(best) : "â€”"}</b>
       </div>
       <div className="lb-rows">
         {cloud && original && fail ? (
           <p className="lb-empty">Rankings unavailable. Reopen to try again.</p>
         ) : cloud && original && rows === null ? (
-          <p className="lb-empty">Loading…</p>
+          <p className="lb-empty">Loadingâ€¦</p>
         ) : entries.length > 3 ? (
           entries.slice(3).map((e, i) => (
             <div key={i} className={"lb-row" + (e.own ? " own" : "")}>
@@ -911,7 +911,7 @@ export function Daily() {
       <div>
         <span className="flex gap-2 items-center font-bold">
           <Zap fill="gold" />
-          Daily challenge · <Clock3 size={18} />
+          Daily challenge Â· <Clock3 size={18} />
           <Timer />
         </span>
         <h3>
@@ -930,3 +930,4 @@ export function Daily() {
     </div>
   );
 }
+

@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Controls from "./Controls";
 
 export const metadata = {
   title: "AKGEC Campus Ride — PlayRidge",
@@ -19,7 +18,6 @@ export default function AkgecCampusRidePage() {
         autoFocus
         style={{ width: "100%", height: "100%", border: 0, display: "block" }}
       />
-      <Controls />
       <Link
         href="/"
         aria-label="Exit to PlayRidge home"
